@@ -31,6 +31,7 @@ create table public.group_members (
   name text not null,
   color text not null,
   status text not null default 'active' check (status in ('active', 'archived')),
+  sort int not null default 0,
   created_at timestamptz not null default now(),
   unique (group_id, profile_id)
 );

@@ -208,3 +208,4 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .mobile-brand { display: none !important; }
 @media (max-width: 899px) { .mobile-brand { display: flex !important; } }
 .share-row .money input::placeholder, .input::placeholder { color: #b5b3ac; }
+.boot { min-height: 100vh; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); font-weight: 600; }

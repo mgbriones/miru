@@ -4,7 +4,8 @@ import {
   type Expense, type Id, type Share,
 } from '../../core';
 import type { Nav } from '../../App';
-import { newId, useStore } from '../../data/store';
+import { newId } from '../../data/appData';
+import { useStore } from '../../data/store';
 import { Avatar, CatTile, Sheet, useNames } from '../common';
 import { Icon } from '../Icon';
 
@@ -69,7 +70,7 @@ export function AddExpense({ nav, editId, onClose }: Props) {
     }
     const cat = data.categories.find((c) => c.id === categoryId);
     const exp: Expense = {
-      id: editing?.id ?? newId('g'), date, description: note.trim() || cat?.name || 'Gasto', categoryId, amount: total, payerId, mode: splitMode, shares,
+      id: editing?.id ?? newId(), date, description: note.trim() || cat?.name || 'Gasto', categoryId, amount: total, payerId, mode: splitMode, shares,
     };
     update(
       (d) => ({ ...d, expenses: editing ? d.expenses.map((x) => (x.id === exp.id ? exp : x)) : [exp, ...d.expenses] }),
@@ -103,7 +104,7 @@ export function AddExpense({ nav, editId, onClose }: Props) {
   const saveMulti = () => {
     const news: Expense[] = items.map((it) => {
       const ids = it.split ?? splitIds;
-      return { id: newId('g'), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) };
+      return { id: newId(), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) };
     });
     update((d) => ({ ...d, expenses: [...news, ...d.expenses] }), `${news.length} gastos agregados · ${clp(multiTotal)}`, true);
     nav.setMonth(date.slice(0, 7));

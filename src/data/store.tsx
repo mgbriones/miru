@@ -1,66 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Category, Expense, Id, Member, Payment } from '../core';
-import { ME, seedCategories, seedExpenses, seedMembers, seedPayments } from './seed';
+import { initialData, type AppData } from './appData';
+import { getDb } from './db/client';
+import { loadData, saveChanges } from './db/repo';
 
 /**
- * Datos de la app. Por ahora viven en el navegador (localStorage).
- * Cuando se conecte Supabase, este módulo es el único que cambia: las pantallas usan useStore().
+ * Estado de la app en memoria, respaldado por la base local (PGlite).
+ * Cada cambio se aplica al instante en pantalla y se guarda en la base en segundo plano,
+ * en orden y en una transacción. Cuando se conecte Supabase, cambia solo la capa db/.
  */
-export interface AppData {
-  version: 1;
-  session: { name: string; email: string } | null;
-  meId: Id;
-  groupName: string;
-  members: Member[];
-  categories: Category[];
-  expenses: Expense[];
-  payments: Payment[];
-  theme: string;
-  /** Presupuesto mensual personal (0 = sin definir). Solo lo ve su dueño. */
-  budget: number;
-  sample: boolean;
-}
-
 export interface Toast {
   id: number;
   text: string;
   undo?: Partial<AppData>;
 }
 
-const KEY = 'miru:v1';
-
-export function initialData(): AppData {
-  return {
-    version: 1,
-    session: null,
-    meId: ME,
-    groupName: 'Depto Ñuñoa',
-    members: seedMembers,
-    categories: seedCategories,
-    expenses: seedExpenses,
-    payments: seedPayments,
-    theme: 'grafito',
-    budget: 1200000,
-    sample: true,
-  };
-}
-
-function load(): AppData {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const d = JSON.parse(raw) as AppData;
-      if (d.version === 1) return d;
-    }
-  } catch {
-    // datos corruptos: se parte de cero
-  }
-  return initialData();
-}
-
 interface Store {
   data: AppData;
-  /** Cambia los datos. Si se pasa `toast`, muestra un aviso; con `undoable`, el aviso ofrece Deshacer. */
+  /** Cambia los datos. Con `toast` muestra un aviso; con `undoable`, el aviso ofrece Deshacer. */
   update: (fn: (d: AppData) => AppData, toast?: string, undoable?: boolean) => void;
   toast: Toast | null;
   notify: (text: string) => void;
@@ -70,20 +26,60 @@ interface Store {
 
 const Ctx = createContext<Store | null>(null);
 
+type Boot = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: AppData };
+
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<AppData>(load);
-  const [toast, setToast] = useState<Toast | null>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const [boot, setBoot] = useState<Boot>({ state: 'loading' });
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(data));
-  }, [data]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const db = await getDb();
+        let data = await loadData(db);
+        if (!data) {
+          data = initialData();
+          await saveChanges(db, null, data);
+        }
+        localStorage.removeItem('miru:v1'); // versión anterior, sin base de datos
+        if (!cancelled) setBoot({ state: 'ready', data });
+      } catch (e) {
+        if (!cancelled) setBoot({ state: 'error', message: e instanceof Error ? e.message : String(e) });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  if (boot.state === 'loading') return <div className="boot">Cargando Miru…</div>;
+  if (boot.state === 'error') return <div className="boot" role="alert">No se pudo abrir la base de datos local: {boot.message}</div>;
+  return <ReadyStore initial={boot.data}>{children}</ReadyStore>;
+}
+
+function ReadyStore({ initial, children }: { initial: AppData; children: ReactNode }) {
+  const [data, setData] = useState<AppData>(initial);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const saved = useRef<AppData>(initial);
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
   const show = useCallback((t: Omit<Toast, 'id'>) => {
     window.clearTimeout(timer.current);
     setToast({ ...t, id: Date.now() });
     timer.current = window.setTimeout(() => setToast(null), t.undo ? 7000 : 3500);
   }, []);
+
+  // Guarda en la base cada cambio, uno detrás de otro.
+  useEffect(() => {
+    if (data === saved.current) return;
+    const prev = saved.current;
+    saved.current = data;
+    queue.current = queue.current
+      .then(async () => saveChanges(await getDb(), prev, data))
+      .catch((e: unknown) => {
+        console.error('No se pudo guardar', e);
+        show({ text: 'No se pudo guardar el último cambio. Recarga la página.' });
+      });
+  }, [data, show]);
 
   const update = useCallback<Store['update']>((fn, text, undoable) => {
     setData((prev) => {
@@ -94,7 +90,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               (Object.keys(next) as (keyof AppData)[]).filter((k) => next[k] !== prev[k]).map((k) => [k, prev[k]]),
             ) as Partial<AppData>)
           : undefined;
-        // el aviso se muestra después de calcular el estado, fuera del render
         queueMicrotask(() => show({ text, undo }));
       }
       return next;
@@ -126,6 +121,3 @@ export function useStore(): Store {
   if (!s) throw new Error('useStore fuera de StoreProvider');
   return s;
 }
-
-/** Id nuevo para filas creadas en el navegador. */
-export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

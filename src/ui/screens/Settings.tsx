@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { clp, purgeMember, removalImpact, type Category, type IconKey, type Member } from '../../core';
-import { initialData, newId, useStore } from '../../data/store';
+import { initialData, newId } from '../../data/appData';
+import { useStore } from '../../data/store';
 import { Avatar, CatTile, Sheet } from '../common';
 import { Icon } from '../Icon';
+import { getDb } from '../../data/db/client';
+import { exportSql } from '../../data/db/exportSql';
+import { tableCounts } from '../../data/db/repo';
 import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
 
 export function Settings() {
@@ -17,7 +21,7 @@ export function Settings() {
     const name = newName.trim();
     if (!name) return;
     const color = PEOPLE_COLORS[data.members.length % PEOPLE_COLORS.length];
-    update((d) => ({ ...d, members: [...d.members, { id: newId('p'), name, color, status: 'active' }] }), `${name} se sumó al grupo`, true);
+    update((d) => ({ ...d, members: [...d.members, { id: newId(), name, color, status: 'active' }] }), `${name} se sumó al grupo`, true);
     setNewName('');
   };
 
@@ -162,6 +166,8 @@ export function Settings() {
         </section>
       </div>
 
+      <DatabaseCard />
+
       {editCat && <CategoryEditor cat={editCat === 'new' ? null : editCat} onClose={() => setEditCat(null)} />}
     </div>
   );
@@ -181,7 +187,7 @@ function CategoryEditor({ cat, onClose }: { cat: Category | null; onClose: () =>
     const n = name.trim();
     if (!n) return setError('Ponle un nombre.');
     if (data.categories.some((c) => c.id !== cat?.id && c.name.toLowerCase() === n.toLowerCase())) return setError('Ya existe un tipo con ese nombre.');
-    const next: Category = { id: cat?.id ?? newId('cat'), name: n, short: n.length > 11 ? n.split(' ')[0].slice(0, 11) : n, icon, color: color[0], tint: color[1] };
+    const next: Category = { id: cat?.id ?? newId(), name: n, short: n.length > 11 ? n.split(' ')[0].slice(0, 11) : n, icon, color: color[0], tint: color[1] };
     update((d) => ({ ...d, categories: cat ? d.categories.map((c) => (c.id === cat.id ? next : c)) : [...d.categories, next] }), cat ? 'Tipo de gasto actualizado' : `${n} quedó disponible`);
     onClose();
   };
@@ -238,5 +244,53 @@ function CategoryEditor({ cat, onClose }: { cat: Category | null; onClose: () =>
         </div>
       )}
     </Sheet>
+  );
+}
+
+const TABLE_NAMES: Record<string, string> = {
+  group_members: 'Integrantes', categories: 'Tipos de gasto', expenses: 'Gastos', expense_shares: 'Partes de gastos', payments: 'Pagos', personal_budgets: 'Presupuestos',
+};
+
+/** Muestra qué hay en la base local y permite descargarla como SQL para Supabase. */
+function DatabaseCard() {
+  const { data, notify } = useStore();
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    // Espera un momento a que termine de guardarse el último cambio.
+    const t = window.setTimeout(async () => {
+      const c = await tableCounts(await getDb());
+      if (alive) setCounts(c);
+    }, 300);
+    return () => { alive = false; window.clearTimeout(t); };
+  }, [data]);
+
+  const download = async () => {
+    const sql = await exportSql(await getDb());
+    const url = URL.createObjectURL(new Blob([sql], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `miru-datos-${new Date().toISOString().slice(0, 10)}.sql`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('Descargaste los datos en SQL');
+  };
+
+  return (
+    <section className="card" style={{ paddingBottom: 16 }} aria-label="Base de datos">
+      <div className="card-title">Base de datos</div>
+      <div className="card-sub">Postgres local en este navegador, con las mismas tablas que tendrá Supabase</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, padding: '8px 0 14px' }}>
+        {Object.entries(TABLE_NAMES).map(([key, label]) => (
+          <div key={key} style={{ background: '#f6f5f1', borderRadius: 12, padding: '10px 12px' }}>
+            <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>{label}</div>
+            <div style={{ fontSize: 18, fontWeight: 800 }}>{counts ? counts[key] : '…'}</div>
+            <code style={{ fontSize: 11, color: 'var(--faint)' }}>{key}</code>
+          </div>
+        ))}
+      </div>
+      <button className="btn" onClick={download}>Descargar datos en SQL para Supabase</button>
+    </section>
   );
 }

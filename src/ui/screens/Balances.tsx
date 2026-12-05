@@ -1,6 +1,7 @@
 import { clp, daysInMonth, monthName, settlePlan, type MonthSummary } from '../../core';
 import type { Nav } from '../../App';
-import { newId, useStore } from '../../data/store';
+import { newId } from '../../data/appData';
+import { useStore } from '../../data/store';
 import { Avatar, useNames } from '../common';
 import { Icon } from '../Icon';
 
@@ -14,7 +15,7 @@ export function Balances({ nav, summary }: { nav: Nav; summary: MonthSummary }) 
     // Un pago se anota hoy si es el mes actual; si no, el último día del mes que se está viendo.
     const date = nav.today.slice(0, 7) === nav.month ? nav.today : `${nav.month}-${String(daysInMonth(nav.month)).padStart(2, '0')}`;
     update(
-      (d) => ({ ...d, payments: [{ id: newId('pago'), date, fromId, toId, amount }, ...d.payments] }),
+      (d) => ({ ...d, payments: [{ id: newId(), date, fromId, toId, amount }, ...d.payments] }),
       `Pago registrado: ${name(fromId)} → ${name(toId)}`,
       true,
     );

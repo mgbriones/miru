@@ -1,23 +1,29 @@
 import { splitEqual, type Category, type Expense, type Member, type Payment } from '../core';
 
-export const ME = 'm';
+// Ids fijos (UUID) para los datos de ejemplo, así se pueden cargar igual en la base local y en Supabase.
+const uid = (kind: number, n: number) => `00000000-0000-4000-8${String(kind).padStart(3, '0')}-${String(n).padStart(12, '0')}`;
+export const GROUP_ID = uid(0, 1);
+export const PROFILE_ID = uid(9, 1);
+const M = { m: uid(1, 1), c: uid(1, 2), d: uid(1, 3), f: uid(1, 4) };
+const C = { super: uid(2, 1), arriendo: uid(2, 2), servicios: uid(2, 3), transporte: uid(2, 4), salidas: uid(2, 5), hogar: uid(2, 6), salud: uid(2, 7), otros: uid(2, 8) };
+export const ME = M.m;
 
 export const seedMembers: Member[] = [
-  { id: 'm', name: 'Matías', color: '#2f6fed', status: 'active' },
-  { id: 'c', name: 'Catalina', color: '#e2543a', status: 'active' },
-  { id: 'd', name: 'Diego', color: '#0f8fa3', status: 'active' },
-  { id: 'f', name: 'Fran', color: '#7a4ce0', status: 'active' },
+  { id: M.m, name: 'Matías', color: '#2f6fed', status: 'active' },
+  { id: M.c, name: 'Catalina', color: '#e2543a', status: 'active' },
+  { id: M.d, name: 'Diego', color: '#0f8fa3', status: 'active' },
+  { id: M.f, name: 'Fran', color: '#7a4ce0', status: 'active' },
 ];
 
 export const seedCategories: Category[] = [
-  { id: 'super', name: 'Supermercado', short: 'Súper', icon: 'super', color: '#2f6fed', tint: '#e6eefd' },
-  { id: 'arriendo', name: 'Arriendo', short: 'Arriendo', icon: 'arriendo', color: '#7a4ce0', tint: '#efe9fc' },
-  { id: 'servicios', name: 'Cuentas', short: 'Cuentas', icon: 'servicios', color: '#c77800', tint: '#fdf2dd' },
-  { id: 'transporte', name: 'Transporte', short: 'Transporte', icon: 'transporte', color: '#0f8fa3', tint: '#dff3f6' },
-  { id: 'salidas', name: 'Salidas y comida', short: 'Salidas', icon: 'salidas', color: '#e2543a', tint: '#fde9e4' },
-  { id: 'hogar', name: 'Hogar', short: 'Hogar', icon: 'hogar', color: '#8a6a3b', tint: '#f3ece1' },
-  { id: 'salud', name: 'Salud', short: 'Salud', icon: 'salud', color: '#d23f83', tint: '#fbe6f0' },
-  { id: 'otros', name: 'Otros', short: 'Otros', icon: 'otros', color: '#5e636b', tint: '#ecebe8' },
+  { id: C.super, name: 'Supermercado', short: 'Súper', icon: 'super', color: '#2f6fed', tint: '#e6eefd' },
+  { id: C.arriendo, name: 'Arriendo', short: 'Arriendo', icon: 'arriendo', color: '#7a4ce0', tint: '#efe9fc' },
+  { id: C.servicios, name: 'Cuentas', short: 'Cuentas', icon: 'servicios', color: '#c77800', tint: '#fdf2dd' },
+  { id: C.transporte, name: 'Transporte', short: 'Transporte', icon: 'transporte', color: '#0f8fa3', tint: '#dff3f6' },
+  { id: C.salidas, name: 'Salidas y comida', short: 'Salidas', icon: 'salidas', color: '#e2543a', tint: '#fde9e4' },
+  { id: C.hogar, name: 'Hogar', short: 'Hogar', icon: 'hogar', color: '#8a6a3b', tint: '#f3ece1' },
+  { id: C.salud, name: 'Salud', short: 'Salud', icon: 'salud', color: '#d23f83', tint: '#fbe6f0' },
+  { id: C.otros, name: 'Otros', short: 'Otros', icon: 'otros', color: '#5e636b', tint: '#ecebe8' },
 ];
 
 const ALL = seedMembers.map((m) => m.id);
@@ -53,9 +59,10 @@ const rows: [string, string, string, number, string, string[] | 'all'][] = [
   ['2026-10-18', 'Fondas', 'salidas', 61200, 'f', 'all'],
 ];
 
-export const seedExpenses: Expense[] = rows.map(([date, description, categoryId, amount, payerId, who], i) => {
-  const ids = who === 'all' ? ALL : who;
-  return { id: 'seed-' + (i + 1), date, description, categoryId, amount, payerId, mode: 'equal', shares: splitEqual(amount, ids, payerId) };
+export const seedExpenses: Expense[] = rows.map(([date, description, cat, amount, payer, who], i) => {
+  const payerId = M[payer as keyof typeof M];
+  const ids = who === 'all' ? ALL : who.map((w) => M[w as keyof typeof M]);
+  return { id: uid(3, i + 1), date, description, categoryId: C[cat as keyof typeof C], amount, payerId, mode: 'equal', shares: splitEqual(amount, ids, payerId) };
 });
 
 export const seedPayments: Payment[] = [];
