@@ -5,7 +5,7 @@ import { NuevaContrasena, SinGrupo } from '../../ui/screens/Onboarding';
 import type { AppData } from '../appData';
 import { ReadyStore, type Backend } from '../store';
 import { sb } from './client';
-import { aceptarInvitacion, crearGrupo, loadData, misGrupos, miPerfil, saveChanges, suscribir, type Usuario } from './repo';
+import { aceptarInvitacion, crearGrupo, loadData, misGrupos, miPerfil, saveChanges, suscribir, type GrupoResumen, type Usuario } from './repo';
 
 const INVITE_KEY = 'miru:invitacion';
 const GROUP_KEY = 'miru:grupo';
@@ -32,7 +32,7 @@ function capturarInvitacion() {
 type Fase =
   | { t: 'cargando' }
   | { t: 'sin-grupo'; user: Usuario; aviso?: string }
-  | { t: 'listo'; user: Usuario; data: AppData; carga: number }
+  | { t: 'listo'; user: Usuario; data: AppData; grupos: GrupoResumen[]; carga: number }
   | { t: 'error'; mensaje: string };
 
 /**
@@ -76,7 +76,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       const guardado = localStorage.getItem(GROUP_KEY);
       const grupo = grupos.find((g) => g.id === guardado) ?? grupos[0];
       localStorage.setItem(GROUP_KEY, grupo.id);
-      setFase({ t: 'listo', user, data: await loadData(sb(), grupo.id, user), carga: ++cargas.current });
+      setFase({ t: 'listo', user, data: await loadData(sb(), grupo.id, user), grupos, carga: ++cargas.current });
     } catch (e) {
       setFase({ t: 'error', mensaje: e instanceof Error ? e.message : String(e) });
     }
@@ -109,15 +109,30 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
 
   const backend = useMemo<Backend | null>(() => {
     if (fase.t !== 'listo') return null;
-    const { user, data } = fase;
+    const { user, data, grupos } = fase;
+    /** Deja el grupo elegido como el abierto y vuelve a leer todo. */
+    const abrir = async (hacer: () => Promise<string>) => {
+      try {
+        localStorage.setItem(GROUP_KEY, await hacer());
+        await entrar(user.id);
+      } catch (e) {
+        return e instanceof Error ? e.message : 'Algo salió mal. Intenta de nuevo.';
+      }
+    };
     return {
       mode: 'remote',
       save: (prev, next) => saveChanges(sb(), prev, next),
       signOut: salir,
       reload: () => loadData(sb(), data.groupId, user),
       subscribe: (alCambiar) => suscribir(sb(), data.groupId, alCambiar),
+      grupos: {
+        lista: grupos,
+        cambiar: (id) => abrir(async () => id),
+        nuevo: (nombre) => abrir(() => crearGrupo(sb(), nombre)),
+        unirse: (codigo) => abrir(() => aceptarInvitacion(sb(), codigo)),
+      },
     };
-  }, [fase.t === 'listo' ? fase.data.groupId : null, fase.t === 'listo' ? fase.user.id : null, salir]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fase.t === 'listo' ? fase.carga : null, salir, entrar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Al cerrar sesión, la sesión nueva empieza de cero.
   const antes = useRef(userId);

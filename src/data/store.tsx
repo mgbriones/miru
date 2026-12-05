@@ -24,6 +24,13 @@ export interface Backend {
   reload?: () => Promise<AppData>;
   /** Avisa cuando algo cambió en el servidor. Devuelve cómo dejar de escuchar. */
   subscribe?: (onChange: () => void) => () => void;
+  /** Varios grupos por cuenta (modo remoto): la lista y cómo cambiar, crear otro o unirse. */
+  grupos?: {
+    lista: { id: string; name: string }[];
+    cambiar: (id: string) => Promise<string | void>;
+    nuevo: (nombre: string) => Promise<string | void>;
+    unirse: (codigo: string) => Promise<string | void>;
+  };
 }
 
 const localBackend: Backend = {
@@ -33,6 +40,8 @@ const localBackend: Backend = {
 
 interface Store {
   mode: Backend['mode'];
+  /** Selector de grupos; solo en modo remoto. */
+  grupos: Backend['grupos'] | null;
   signOut: () => void;
   data: AppData;
   /** Cambia los datos. Con `toast` muestra un aviso; con `undoable`, el aviso ofrece Deshacer. */
@@ -160,6 +169,7 @@ export function ReadyStore({ initial, backend, children }: { initial: AppData; b
 
   const value = useMemo<Store>(() => ({
     mode: backend.mode,
+    grupos: backend.grupos ?? null,
     signOut: backend.signOut ?? (() => setData((d) => ({ ...d, session: null }))),
     data,
     update,

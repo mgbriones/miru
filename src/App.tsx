@@ -12,6 +12,7 @@ import { Balances } from './ui/screens/Balances';
 import { Settings } from './ui/screens/Settings';
 import { AddExpense } from './ui/sheets/AddExpense';
 import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
+import { GroupSwitcher } from './ui/GroupSwitcher';
 
 export type Screen = 'inicio' | 'gastos' | 'presupuesto' | 'saldos' | 'ajustes';
 
@@ -39,7 +40,7 @@ export interface Nav {
 }
 
 export default function App() {
-  const { data, toast, undo, dismissToast } = useStore();
+  const { data, toast, undo, dismissToast, grupos } = useStore();
   const theme = themeById(data.theme);
   const [today] = useState(() => dayKey(new Date()));
   const [screen, setScreen] = useState<Screen>(screenFromHash);
@@ -79,10 +80,17 @@ export default function App() {
   return (
     <div className="app">
       <nav className="side" aria-label="Secciones">
-        <div className="brand">
-          <span className="brand-mark"><Icon name="logo" /></span>
-          <span><strong>{data.groupName}</strong><span>{activeCount} personas</span></span>
-        </div>
+        {grupos ? (
+          <GroupSwitcher className="brand brand-btn">
+            <span className="brand-mark"><Icon name="logo" /></span>
+            <span><strong>{data.groupName} ▾</strong><span>{activeCount} personas · cambiar o invitar</span></span>
+          </GroupSwitcher>
+        ) : (
+          <div className="brand">
+            <span className="brand-mark"><Icon name="logo" /></span>
+            <span><strong>{data.groupName}</strong><span>{activeCount} personas</span></span>
+          </div>
+        )}
         {TABS.map((t) => (
           <button key={t.id} className="nav-btn" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
             <Icon name={t.icon} />{t.name}
@@ -98,7 +106,11 @@ export default function App() {
         <div className="page">
           <header className="topbar">
             <div>
-              <div className="kicker">{screen === 'inicio' ? `${data.groupName} · ${activeCount} personas` : data.groupName}</div>
+              {grupos ? (
+                <GroupSwitcher className="kicker kicker-btn">{screen === 'inicio' ? `${data.groupName} · ${activeCount} personas` : data.groupName} ▾</GroupSwitcher>
+              ) : (
+                <div className="kicker">{screen === 'inicio' ? `${data.groupName} · ${activeCount} personas` : data.groupName}</div>
+              )}
               <h1>{TITLES[screen]}</h1>
             </div>
             <div className="topbar-actions">
