@@ -3,8 +3,6 @@
 -- Row Level Security: cada persona solo ve los grupos donde es integrante,
 -- y el presupuesto personal solo lo lee su dueño.
 
-create extension if not exists pgcrypto;
-
 -- Perfil de cada usuario de Auth
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -39,7 +37,7 @@ create table public.group_members (
 create table public.invites (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null references public.groups (id) on delete cascade,
-  code text not null unique default encode(gen_random_bytes(9), 'base64'),
+  code text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 18),
   expires_at timestamptz not null default now() + interval '14 days',
   uses int not null default 0,
   created_by uuid not null references public.profiles (id)
