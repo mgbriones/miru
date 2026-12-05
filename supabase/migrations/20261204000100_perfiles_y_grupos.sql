@@ -28,7 +28,7 @@ create trigger on_auth_user_created
 -- ---------------------------------------------------------------------------
 -- 2. Invitaciones: el código va en un enlace (#/unirse/<código>), así que sin + ni /
 -- ---------------------------------------------------------------------------
-alter table public.invites alter column code set default encode(gen_random_bytes(9), 'hex');
+alter table public.invites alter column code set default substr(replace(gen_random_uuid()::text, '-', ''), 1, 18);
 
 -- ---------------------------------------------------------------------------
 -- 3. Presupuesto personal por grupo
