@@ -7,10 +7,12 @@ import { Icon } from '../Icon';
 import { getDb } from '../../data/db/client';
 import { exportSql } from '../../data/db/exportSql';
 import { tableCounts } from '../../data/db/repo';
+import { crearInvitacion } from '../../data/supabase/repo';
+import { sb } from '../../data/supabase/client';
 import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
 
 export function Settings() {
-  const { data, update } = useStore();
+  const { data, update, mode, signOut, notify } = useStore();
   const me = data.members.find((m) => m.id === data.meId);
   const [newName, setNewName] = useState('');
   const [confirm, setConfirm] = useState<{ id: string; step: 'choose' | 'perm' } | null>(null);
@@ -39,7 +41,8 @@ export function Settings() {
     setConfirm(null);
   };
 
-  const logout = () => update((d) => ({ ...d, session: null }));
+  const logout = signOut;
+  const remoto = mode === 'remote';
 
   return (
     <div className="stack">
@@ -158,7 +161,7 @@ export function Settings() {
               </span>
             )}
           </div>
-          {!data.sample && (
+          {!data.sample && !remoto && (
             <button className="btn sm" style={{ marginTop: 4 }} onClick={() => update((d) => ({ ...initialData(), session: d.session }), 'Se cargaron los datos de ejemplo', true)}>
               Cargar datos de ejemplo
             </button>
@@ -166,7 +169,7 @@ export function Settings() {
         </section>
       </div>
 
-      <DatabaseCard />
+      {remoto ? <InviteCard groupId={data.groupId} userId={data.profileId} notify={notify} /> : <DatabaseCard />}
 
       {editCat && <CategoryEditor cat={editCat === 'new' ? null : editCat} onClose={() => setEditCat(null)} />}
     </div>
@@ -291,6 +294,47 @@ function DatabaseCard() {
         ))}
       </div>
       <button className="btn" onClick={download}>Descargar datos en SQL para Supabase</button>
+    </section>
+  );
+}
+
+/** Enlace para sumar a otra persona al grupo. Vale 14 días y se puede usar más de una vez. */
+function InviteCard({ groupId, userId, notify }: { groupId: string; userId: string; notify: (text: string) => void }) {
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const crear = async () => {
+    setBusy(true);
+    try {
+      const code = await crearInvitacion(sb(), groupId, userId);
+      setLink(`${window.location.origin}${import.meta.env.BASE_URL}#/unirse/${code}`);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'No se pudo crear la invitación');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      notify('Copiaste el enlace de invitación');
+    } catch {
+      notify('No se pudo copiar. Selecciona el enlace y cópialo a mano');
+    }
+  };
+
+  return (
+    <section className="card" style={{ paddingBottom: 16 }} aria-label="Invitar">
+      <div className="card-title">Invitar al grupo</div>
+      <div className="card-sub">Quien abra el enlace crea su cuenta y entra a este grupo. Vale 14 días.</div>
+      {link ? (
+        <div className="stack" style={{ gap: 8, paddingTop: 8 }}>
+          <input className="input" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Enlace de invitación" />
+          <button className="btn primary" onClick={copiar}>Copiar enlace</button>
+        </div>
+      ) : (
+        <button className="btn primary" style={{ marginTop: 8 }} onClick={crear} disabled={busy}>Crear enlace de invitación</button>
+      )}
     </section>
   );
 }

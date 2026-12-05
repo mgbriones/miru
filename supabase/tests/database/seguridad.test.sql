@@ -1,6 +1,6 @@
 -- Pruebas de seguridad (RLS) y de las funciones de grupos. Se corren con: npx supabase test db
 begin;
-select plan(36);
+select plan(41);
 
 -- Cuatro cuentas: Ana crea el grupo, Beto es de otro grupo, Cami se une por invitación.
 insert into auth.users (id, email, raw_user_meta_data, instance_id, aud, role) values
@@ -138,6 +138,35 @@ select pg_temp.entrar('bbbbbbbb-0000-4000-8000-000000000002');
 select lives_ok(
   $$select public.purge_member((select id from public.group_members where profile_id = 'bbbbbbbb-0000-4000-8000-000000000002'))$$,
   'un integrante puede eliminarse a sí mismo');
+
+-- ===== save_expense: gasto y partes en una sola transacción =====
+select pg_temp.entrar('aaaaaaaa-0000-4000-8000-000000000001');
+select lives_ok($$select public.save_expense(jsonb_build_object(
+  'id', 'eeeeeeee-0000-4000-8000-000000000004', 'group_id', (select v from ctx where k = 'grupo_ana'),
+  'date', '2026-12-05', 'description', 'Pan', 'category_id', null, 'amount', 90,
+  'payer_id', (select v from ctx where k = 'miembro_ana'), 'mode', 'equal',
+  'shares', jsonb_build_array(jsonb_build_object('member_id', (select v from ctx where k = 'miembro_ana'), 'amount', 90))))$$,
+  'save_expense crea el gasto con sus partes');
+select is((select sum(amount)::int from public.expense_shares where expense_id = 'eeeeeeee-0000-4000-8000-000000000004'), 90, 'las partes quedaron guardadas');
+select lives_ok($$select public.save_expense(jsonb_build_object(
+  'id', 'eeeeeeee-0000-4000-8000-000000000004', 'group_id', (select v from ctx where k = 'grupo_ana'),
+  'date', '2026-12-05', 'description', 'Pan', 'category_id', null, 'amount', 80,
+  'payer_id', (select v from ctx where k = 'miembro_ana'), 'mode', 'equal',
+  'shares', jsonb_build_array(jsonb_build_object('member_id', (select v from ctx where k = 'miembro_ana'), 'amount', 80))))$$,
+  'save_expense actualiza un gasto y reemplaza sus partes');
+select throws_ok($$select public.save_expense(jsonb_build_object(
+  'id', 'eeeeeeee-0000-4000-8000-000000000005', 'group_id', (select v from ctx where k = 'grupo_ana'),
+  'date', '2026-12-05', 'description', 'Mal', 'amount', 50,
+  'payer_id', (select v from ctx where k = 'miembro_ana'), 'mode', 'amounts',
+  'shares', jsonb_build_array(jsonb_build_object('member_id', (select v from ctx where k = 'miembro_ana'), 'amount', 40))));
+  set constraints all immediate$$,
+  'Las partes suman 40 y el gasto es 50', 'save_expense no deja partes que no sumen el monto');
+select pg_temp.entrar('bbbbbbbb-0000-4000-8000-000000000002');
+select throws_ok($$select public.save_expense(jsonb_build_object(
+  'id', 'eeeeeeee-0000-4000-8000-000000000006', 'group_id', (select v from ctx where k = 'grupo_ana'),
+  'date', '2026-12-05', 'amount', 10, 'payer_id', (select v from ctx where k = 'miembro_ana'), 'mode', 'equal',
+  'shares', jsonb_build_array(jsonb_build_object('member_id', (select v from ctx where k = 'miembro_ana'), 'amount', 10))))$$,
+  '42501', null, 'save_expense no guarda en grupos ajenos');
 
 select * from finish();
 rollback;
