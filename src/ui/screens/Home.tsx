@@ -57,7 +57,12 @@ export function Home({ nav, summary }: { nav: Nav; summary: MonthSummary }) {
               </div>
             );
           })}
-          {!others.length && <div className="empty">Agrega integrantes en Ajustes para dividir gastos.</div>}
+          {!others.length && (
+            <div className="empty">
+              Invita a alguien para dividir gastos.
+              <div style={{ marginTop: 10 }}><button className="btn primary" onClick={() => nav.go('ajustes')}>Invitar desde Ajustes</button></div>
+            </div>
+          )}
         </section>
       </div>
 
