@@ -2,60 +2,93 @@ import { useState, type FormEvent } from 'react';
 import { useStore } from '../../data/store';
 import { Icon } from '../Icon';
 
-type Mode = 'login' | 'signup' | 'forgot' | 'sent';
+type Mode = 'login' | 'signup' | 'forgot' | 'sent' | 'confirm';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+export interface AuthActions {
+  signIn: (email: string, pass: string) => Promise<{ error?: string }>;
+  signUp: (name: string, email: string, pass: string) => Promise<{ error?: string; confirmar?: boolean }>;
+  reset: (email: string) => Promise<{ error?: string }>;
+}
+
 /**
- * Inicio de sesión. Mientras no esté conectado Supabase Auth, acepta cualquier correo válido
- * y guarda la sesión en el navegador.
+ * Inicio de sesión del modo local (sin Supabase): acepta cualquier correo válido y guarda
+ * la sesión en el navegador. Con Supabase se usa LoginForm con cuentas reales.
  */
 export function Login() {
   const { data, update } = useStore();
-  const [mode, setMode] = useState<Mode>('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [pass, setPass] = useState('');
-  const [show, setShow] = useState(false);
-  const [error, setError] = useState('');
-  const [tried, setTried] = useState(false);
-
-  const emailOk = EMAIL.test(email.trim());
   const meName = data.members.find((m) => m.id === data.meId)?.name ?? 'Tú';
-
   const enter = (n: string, e: string, text: string) =>
     update((d) => ({
       ...d,
       session: { name: n, email: e },
       members: d.members.map((m) => (m.id === d.meId ? { ...m, name: n } : m)),
     }), text);
+  const auth: AuthActions = {
+    signIn: async (email) => { enter(meName, email, `Hola, ${meName}`); return {}; },
+    signUp: async (name, email) => { enter(name, email, `Listo, ${name.split(' ')[0]}. Tu cuenta está creada`); return {}; },
+    reset: async () => ({}),
+  };
+  return <LoginForm auth={auth} />;
+}
+
+export function LoginForm({ auth, aviso }: { auth: AuthActions; aviso?: string }) {
+  const [mode, setMode] = useState<Mode>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [pass, setPass] = useState('');
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState(aviso ?? '');
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const emailOk = EMAIL.test(email.trim());
 
   const switchMode = (m: Mode) => { setMode(m); setError(''); setTried(false); };
 
-  const submit = (ev: FormEvent) => {
+  const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     setTried(true);
+    if (busy) return;
+    const run = async <T extends { error?: string }>(fn: () => Promise<T>): Promise<T | null> => {
+      setBusy(true);
+      try {
+        const r = await fn();
+        if (r.error) { setError(r.error); return null; }
+        setError('');
+        return r;
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Algo salió mal. Intenta de nuevo.');
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    };
     if (mode === 'signup') {
       if (!name.trim()) return setError('Escribe tu nombre.');
       if (!emailOk) return setError('Revisa el correo, parece incompleto.');
       if (pass.length < 8) return setError('La contraseña debe tener al menos 8 caracteres.');
-      return enter(name.trim(), email.trim(), `Listo, ${name.trim().split(' ')[0]}. Tu cuenta está creada`);
+      const r = await run(() => auth.signUp(name.trim(), email.trim(), pass));
+      if (r?.confirmar) setMode('confirm');
+      return;
     }
     if (mode === 'forgot') {
       if (!emailOk) return setError('Escribe el correo con que te registraste.');
-      setError('');
-      return setMode('sent');
+      if (await run(() => auth.reset(email.trim()))) setMode('sent');
+      return;
     }
     if (!emailOk) return setError('Revisa el correo, parece incompleto.');
     if (!pass) return setError('Escribe tu contraseña.');
-    enter(meName, email.trim(), `Hola, ${meName}`);
+    await run(() => auth.signIn(email.trim(), pass));
   };
 
-  const title = { login: 'Hola de nuevo', signup: 'Crea tu cuenta', forgot: 'Recupera tu contraseña', sent: 'Revisa tu correo' }[mode];
+  const title = { login: 'Hola de nuevo', signup: 'Crea tu cuenta', forgot: 'Recupera tu contraseña', sent: 'Revisa tu correo', confirm: 'Confirma tu correo' }[mode];
   const sub = {
     login: 'Entra para ver los gastos de tu grupo.',
     signup: 'Es gratis. Después invitas a tu grupo con un enlace.',
     forgot: 'Escribe tu correo y te mandamos un enlace para crear una nueva.',
     sent: 'Te mandamos el enlace para cambiar tu contraseña.',
+    confirm: 'Falta un paso para activar tu cuenta.',
   }[mode];
 
   return (
@@ -112,7 +145,7 @@ export function Login() {
                 </div>
               </div>
               {error && <div className="alert" role="alert">{error}</div>}
-              <button type="submit" className="btn primary big block">{mode === 'signup' ? 'Crear cuenta' : 'Entrar'}</button>
+              <button type="submit" className="btn primary big block" disabled={busy}>{mode === 'signup' ? 'Crear cuenta' : 'Entrar'}</button>
               {mode === 'signup' && <p style={{ fontSize: 12, color: 'var(--faint)', textAlign: 'center', marginTop: -6 }}>Al crear tu cuenta aceptas los Términos y la Política de privacidad.</p>}
             </>
           )}
@@ -123,8 +156,18 @@ export function Login() {
                 <input className={`input ${tried && !emailOk ? 'bad' : ''}`} type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }} placeholder="nombre@correo.cl" />
               </label>
               {error && <div className="alert" role="alert">{error}</div>}
-              <button type="submit" className="btn primary big block">Enviar enlace</button>
+              <button type="submit" className="btn primary big block" disabled={busy}>Enviar enlace</button>
               <button type="button" className="btn link" onClick={() => switchMode('login')}>Volver a iniciar sesión</button>
+            </>
+          )}
+
+          {mode === 'confirm' && (
+            <>
+              <div className="notice" style={{ background: 'var(--good-bg)', color: 'var(--good-ink)', justifyContent: 'flex-start', alignItems: 'flex-start' }}>
+                <span className="avatar sm" style={{ background: 'var(--good)' }}><Icon name="check" size={14} stroke={2.4} /></span>
+                <span>Te mandamos un correo a <strong>{email}</strong>. Toca el enlace para activar tu cuenta y vuelve a entrar. Revisa también la carpeta de spam.</span>
+              </div>
+              <button type="button" className="btn primary big block" onClick={() => { setPass(''); switchMode('login'); }}>Ir a iniciar sesión</button>
             </>
           )}
 
