@@ -1,0 +1,242 @@
+import { useState } from 'react';
+import { clp, purgeMember, removalImpact, type Category, type IconKey, type Member } from '../../core';
+import { initialData, newId, useStore } from '../../data/store';
+import { Avatar, CatTile, Sheet } from '../common';
+import { Icon } from '../Icon';
+import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
+
+export function Settings() {
+  const { data, update } = useStore();
+  const me = data.members.find((m) => m.id === data.meId);
+  const [newName, setNewName] = useState('');
+  const [confirm, setConfirm] = useState<{ id: string; step: 'choose' | 'perm' } | null>(null);
+  const [editCat, setEditCat] = useState<Category | 'new' | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const addMember = () => {
+    const name = newName.trim();
+    if (!name) return;
+    const color = PEOPLE_COLORS[data.members.length % PEOPLE_COLORS.length];
+    update((d) => ({ ...d, members: [...d.members, { id: newId('p'), name, color, status: 'active' }] }), `${name} se sumó al grupo`, true);
+    setNewName('');
+  };
+
+  const archive = (m: Member) => {
+    update((d) => ({ ...d, members: d.members.map((x) => (x.id === m.id ? { ...x, status: 'archived' } : x)) }), `${m.name} quedó archivado`, true);
+    setConfirm(null);
+  };
+  const restore = (m: Member) =>
+    update((d) => ({ ...d, members: d.members.map((x) => (x.id === m.id ? { ...x, status: 'active' } : x)) }), `${m.name} volvió al grupo`);
+  const purge = (m: Member) => {
+    update((d) => {
+      const r = purgeMember(m.id, d.expenses, d.payments);
+      return { ...d, ...r, members: d.members.filter((x) => x.id !== m.id) };
+    }, `${m.name} fue eliminado para siempre`);
+    setConfirm(null);
+  };
+
+  const logout = () => update((d) => ({ ...d, session: null }));
+
+  return (
+    <div className="stack">
+      <section className="card pad" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '14px 18px' }} aria-label="Tu cuenta">
+        <Avatar member={me} size="lg" />
+        <span className="row-main" style={{ minWidth: 160 }}>
+          <strong style={{ fontSize: 16 }}>{data.session?.name}</strong>
+          <span>{data.session?.email}</span>
+        </span>
+        <button className="btn danger" onClick={logout}>Cerrar sesión</button>
+      </section>
+
+      <div className="grid-2">
+        <section className="card" style={{ paddingBottom: 16 }} aria-label="Integrantes">
+          <div className="card-title">Integrantes</div>
+          <div className="card-sub">Quienes participan en los gastos del grupo</div>
+          {data.members.map((m) => {
+            const impact = removalImpact(m.id, data.expenses, data.payments);
+            const isMe = m.id === data.meId;
+            const open = confirm?.id === m.id;
+            const perm = open && (confirm.step === 'perm' || !impact.used);
+            return (
+              <div key={m.id} style={{ borderTop: '1px solid var(--line-2)', padding: '12px 0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, opacity: m.status === 'archived' ? 0.6 : 1 }}>
+                  <Avatar member={m} />
+                  <span className="row-main">
+                    <strong>{isMe ? `${m.name} (tú)` : m.name}</strong>
+                    <span>{m.status === 'archived' ? 'Archivado · no aparece en gastos nuevos' : impact.used ? `${impact.paidCount + impact.sharedCount} gastos registrados` : 'Sin gastos todavía'}</span>
+                  </span>
+                  {!isMe && m.status === 'active' && !open && (
+                    <button className="icon-btn" onClick={() => setConfirm({ id: m.id, step: 'choose' })} aria-label={`Quitar a ${m.name}`}><Icon name="close" size={16} /></button>
+                  )}
+                  {m.status === 'archived' && !open && (
+                    <>
+                      <button className="btn sm" onClick={() => restore(m)}>Volver a sumar</button>
+                      <button className="icon-btn" style={{ color: 'var(--bad)' }} onClick={() => setConfirm({ id: m.id, step: 'perm' })} aria-label={`Eliminar a ${m.name} para siempre`}><Icon name="trash" size={16} /></button>
+                    </>
+                  )}
+                </div>
+                {open && (
+                  <div className="stack" style={{ gap: 10, marginTop: 12, padding: 14, borderRadius: 16, background: perm ? 'var(--bad-bg)' : 'var(--bg)' }}>
+                    <strong>{perm ? `¿Eliminar a ${m.name} para siempre?` : `¿Qué hacemos con ${m.name}?`}</strong>
+                    <p style={{ fontSize: 14, color: '#4a4d53' }}>
+                      {perm
+                        ? impact.used
+                          ? <>Se borran los {impact.paidCount} gastos que pagó ({clp(impact.paidTotal)}).<br />Sale de {impact.sharedCount} gastos compartidos y su parte se reparte entre los demás.<br />{impact.paymentCount ? <>Se borran {impact.paymentCount} pagos registrados con esa persona.<br /></> : null}Esto no se puede deshacer.</>
+                          : 'No tiene gastos registrados. Esto no se puede deshacer.'
+                        : 'Si la archivas, se mantienen sus gastos y lo que debe, y la puedes volver a sumar. Si la eliminas, se borra todo su historial.'}
+                    </p>
+                    {!perm && <button className="btn primary block" onClick={() => archive(m)}>Archivar y mantener su historial</button>}
+                    <button className="btn danger-fill block" onClick={() => (perm ? purge(m) : setConfirm({ id: m.id, step: 'perm' }))}>
+                      {perm ? 'Sí, eliminar para siempre' : 'Eliminar para siempre'}
+                    </button>
+                    <button className="btn block" onClick={() => setConfirm(null)}>Cancelar</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <form style={{ display: 'flex', gap: 8, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); addMember(); }}>
+            <label className="sr-only" htmlFor="new-member">Nombre de la persona</label>
+            <input id="new-member" className="input" style={{ height: 44 }} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nombre de la persona" />
+            <button className="btn primary" type="submit" disabled={!newName.trim()}>Agregar</button>
+          </form>
+        </section>
+
+        <section className="card" style={{ paddingBottom: 16 }} aria-label="Tipos de gasto">
+          <div className="card-title">Tipos de gasto</div>
+          <div className="card-sub">Toca uno para cambiar su nombre, ícono o color</div>
+          {data.categories.map((c) => {
+            const n = data.expenses.filter((e) => e.categoryId === c.id).length;
+            return (
+              <button key={c.id} className="row click" onClick={() => setEditCat(c)}>
+                <CatTile cat={c} />
+                <span className="row-main"><strong>{c.name}</strong><span>{n} {n === 1 ? 'gasto' : 'gastos'}</span></span>
+                <Icon name="right" size={18} />
+              </button>
+            );
+          })}
+          <button className="btn block" style={{ marginTop: 8 }} onClick={() => setEditCat('new')}><Icon name="plus" size={18} />Nuevo tipo de gasto</button>
+        </section>
+
+        <section className="card" aria-label="Apariencia">
+          <div className="card-title">Apariencia</div>
+          <div className="card-sub">Paleta de colores de la app</div>
+          <div className="themes">
+            {THEMES.map((t) => (
+              <button key={t.id} className="theme-btn" style={{ borderColor: data.theme === t.id ? t.primary : undefined }} aria-pressed={data.theme === t.id} aria-label={`Paleta ${t.name}`} onClick={() => update((d) => ({ ...d, theme: t.id }))}>
+                <span className="swatch" style={{ background: t.bg }}>
+                  <span style={{ width: 22, height: 22, borderRadius: 11, background: t.primary }} />
+                  <span style={{ width: 12, height: 12, borderRadius: 6, background: t.accent }} />
+                </span>
+                {t.name}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="card" style={{ paddingBottom: 16 }} aria-label="Grupo">
+          <div className="card-title">Grupo</div>
+          <label className="field" style={{ padding: '8px 0' }}>Nombre
+            <input className="input" style={{ height: 44 }} value={data.groupName} onChange={(e) => update((d) => ({ ...d, groupName: e.target.value }))} />
+          </label>
+          <div className="row" style={{ justifyContent: 'space-between' }}><span style={{ color: 'var(--muted)' }}>Moneda</span><strong>Peso chileno (CLP)</strong></div>
+          <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <span style={{ color: 'var(--muted)' }}>Datos</span>
+            {!confirmReset ? (
+              <button className="btn sm danger" onClick={() => setConfirmReset(true)}>{data.sample ? 'Borrar datos de ejemplo' : 'Borrar todos los gastos'}</button>
+            ) : (
+              <span style={{ display: 'flex', gap: 8 }}>
+                <button className="btn sm" onClick={() => setConfirmReset(false)}>Cancelar</button>
+                <button className="btn sm danger-fill" onClick={() => {
+                  update((d) => ({ ...d, expenses: [], payments: [], sample: false, members: d.members.filter((m) => m.id === d.meId) }), 'Listo, el grupo quedó vacío', true);
+                  setConfirmReset(false);
+                }}>Sí, borrar</button>
+              </span>
+            )}
+          </div>
+          {!data.sample && (
+            <button className="btn sm" style={{ marginTop: 4 }} onClick={() => update((d) => ({ ...initialData(), session: d.session }), 'Se cargaron los datos de ejemplo', true)}>
+              Cargar datos de ejemplo
+            </button>
+          )}
+        </section>
+      </div>
+
+      {editCat && <CategoryEditor cat={editCat === 'new' ? null : editCat} onClose={() => setEditCat(null)} />}
+    </div>
+  );
+}
+
+function CategoryEditor({ cat, onClose }: { cat: Category | null; onClose: () => void }) {
+  const { data, update } = useStore();
+  const [name, setName] = useState(cat?.name ?? '');
+  const [icon, setIcon] = useState<IconKey>(cat?.icon ?? 'viaje');
+  const [color, setColor] = useState(cat ? [cat.color, cat.tint] : [SWATCHES[0][0], SWATCHES[0][1]]);
+  const [error, setError] = useState('');
+  const [askDelete, setAskDelete] = useState(false);
+  const used = cat ? data.expenses.filter((e) => e.categoryId === cat.id).length : 0;
+  const fallback = data.categories.find((c) => c.icon === 'otros' && c.id !== cat?.id) ?? data.categories.find((c) => c.id !== cat?.id);
+
+  const save = () => {
+    const n = name.trim();
+    if (!n) return setError('Ponle un nombre.');
+    if (data.categories.some((c) => c.id !== cat?.id && c.name.toLowerCase() === n.toLowerCase())) return setError('Ya existe un tipo con ese nombre.');
+    const next: Category = { id: cat?.id ?? newId('cat'), name: n, short: n.length > 11 ? n.split(' ')[0].slice(0, 11) : n, icon, color: color[0], tint: color[1] };
+    update((d) => ({ ...d, categories: cat ? d.categories.map((c) => (c.id === cat.id ? next : c)) : [...d.categories, next] }), cat ? 'Tipo de gasto actualizado' : `${n} quedó disponible`);
+    onClose();
+  };
+  const remove = () => {
+    if (!cat || !fallback) return;
+    update((d) => ({
+      ...d,
+      categories: d.categories.filter((c) => c.id !== cat.id),
+      expenses: d.expenses.map((e) => (e.categoryId === cat.id ? { ...e, categoryId: fallback.id } : e)),
+    }), `${cat.name} se borró`, true);
+    onClose();
+  };
+
+  return (
+    <Sheet title={cat ? 'Editar tipo de gasto' : 'Nuevo tipo de gasto'} label="Tipo de gasto" onClose={onClose}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <CatTile cat={{ id: '', name, short: name, icon, color: color[0], tint: color[1] }} size={52} />
+        <label className="field" style={{ flex: 1 }}>Nombre
+          <input className="input" value={name} onChange={(e) => { setName(e.target.value); setError(''); }} placeholder="Ej: Viajes, Mascota" />
+        </label>
+      </div>
+      <div className="field">Ícono
+        <div className="icon-grid">
+          {ICON_CHOICES.map(([k, label]) => (
+            <button key={k} aria-label={label} aria-pressed={icon === k} onClick={() => setIcon(k)} style={{ borderColor: icon === k ? color[0] : undefined, color: icon === k ? color[0] : '#4a4d53', background: icon === k ? color[1] : undefined }}>
+              <Icon name={k} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field">Color
+        <div className="color-row">
+          {SWATCHES.map(([c, t, label]) => (
+            <button key={c} aria-label={label} aria-pressed={color[0] === c} onClick={() => setColor([c, t])} style={{ background: c, boxShadow: color[0] === c ? `0 0 0 2px ${c}` : 'none' }}>
+              {color[0] === c && <Icon name="check" size={16} stroke={2.6} />}
+            </button>
+          ))}
+        </div>
+      </div>
+      {error && <div className="alert" role="alert">{error}</div>}
+      {askDelete && cat ? (
+        <div className="stack" style={{ gap: 10, padding: 14, borderRadius: 16, background: 'var(--bad-bg)' }}>
+          <strong>¿Borrar {cat.name}?</strong>
+          <p style={{ fontSize: 14 }}>{used ? `Sus ${used} gastos pasan a ${fallback?.name}.` : 'No tiene gastos.'}</p>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn" onClick={() => setAskDelete(false)}>Cancelar</button>
+            <button className="btn danger-fill block" onClick={remove}>Sí, borrar</button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 10 }}>
+          {cat && fallback && <button className="btn danger" onClick={() => setAskDelete(true)}><Icon name="trash" size={16} />Borrar</button>}
+          <button className="btn primary big block" onClick={save}>{cat ? 'Guardar cambios' : 'Crear tipo de gasto'}</button>
+        </div>
+      )}
+    </Sheet>
+  );
+}

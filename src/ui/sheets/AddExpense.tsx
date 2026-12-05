@@ -1,0 +1,292 @@
+import { useMemo, useState } from 'react';
+import {
+  checkAmounts, clp, dayKey, fillRemaining, formatTyping, longDay, parseDay, parseQuickAdd, splitEqual, toAmount,
+  type Expense, type Id, type Share,
+} from '../../core';
+import type { Nav } from '../../App';
+import { newId, useStore } from '../../data/store';
+import { Avatar, CatTile, Sheet, useNames } from '../common';
+import { Icon } from '../Icon';
+
+interface Props {
+  nav: Nav;
+  editId?: string;
+  onClose: () => void;
+}
+
+export function AddExpense({ nav, editId, onClose }: Props) {
+  const { data, update } = useStore();
+  const { name, me } = useNames();
+  const editing = editId ? data.expenses.find((e) => e.id === editId) : undefined;
+  const active = data.members.filter((m) => m.status === 'active').map((m) => m.id);
+  const yesterday = useMemo(() => { const d = parseDay(nav.today); d.setDate(d.getDate() - 1); return dayKey(d); }, [nav.today]);
+  const defaultDate = nav.today.slice(0, 7) === nav.month ? nav.today : nav.month + '-01';
+  const defaultCat = data.categories.find((c) => c.icon === 'super')?.id ?? data.categories[0]?.id ?? '';
+
+  const [mode, setMode] = useState<'uno' | 'varios'>('uno');
+  const [amount, setAmount] = useState(editing ? String(editing.amount) : '');
+  const [categoryId, setCategoryId] = useState(editing?.categoryId ?? defaultCat);
+  const [payerId, setPayerId] = useState(editing?.payerId ?? me);
+  const [splitIds, setSplitIds] = useState<Id[]>(editing ? editing.shares.map((s) => s.memberId) : active);
+  const [splitMode, setSplitMode] = useState<'equal' | 'amounts'>(editing?.mode ?? 'equal');
+  const [drafts, setDrafts] = useState<Record<Id, string>>(
+    editing?.mode === 'amounts' ? Object.fromEntries(editing.shares.map((s) => [s.memberId, String(s.amount)])) : {},
+  );
+  const [date, setDate] = useState(editing?.date ?? defaultDate);
+  const [note, setNote] = useState(editing?.description ?? '');
+  const [error, setError] = useState('');
+  const [text, setText] = useState('');
+  const [catOverride, setCatOverride] = useState<Record<number, Id>>({});
+  const [confirming, setConfirming] = useState(false);
+
+  // Personas que se pueden elegir: activas + las que ya estaban en el gasto que se edita.
+  const formPeople = data.members.filter((m) => m.status === 'active' || splitIds.includes(m.id) || payerId === m.id);
+  const total = toAmount(amount);
+  const ordered = (ids: Id[]) => data.members.map((m) => m.id).filter((id) => ids.includes(id));
+  const entries: Share[] = splitIds.map((memberId) => ({ memberId, amount: toAmount(drafts[memberId]) }));
+  const sum = entries.reduce((t, s) => t + s.amount, 0);
+  const left = total - sum;
+  const empties = entries.filter((s) => !s.amount).map((s) => s.memberId);
+
+  const clearErr = () => error && setError('');
+  const togglePerson = (id: Id) => { setSplitIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ordered([...ids, id]))); clearErr(); };
+
+  const saveOne = () => {
+    if (!total) return setError('Ingresa el monto.');
+    if (!splitIds.length) return setError('Elige entre quiénes se divide.');
+    if (!date) return setError('Elige la fecha.');
+    let shares: Share[];
+    if (splitMode === 'amounts') {
+      const check = checkAmounts(total, entries);
+      if (!check.ok) {
+        return setError(check.reason === 'empty' ? 'Escribe cuánto le toca a cada persona.'
+          : check.reason === 'short' ? `Faltan ${clp(check.diff)} por asignar para llegar a ${clp(total)}.`
+          : `Los montos suman ${clp(sum)}, más que el total de ${clp(total)}.`);
+      }
+      shares = check.shares;
+    } else {
+      shares = splitEqual(total, splitIds, payerId);
+    }
+    const cat = data.categories.find((c) => c.id === categoryId);
+    const exp: Expense = {
+      id: editing?.id ?? newId('g'), date, description: note.trim() || cat?.name || 'Gasto', categoryId, amount: total, payerId, mode: splitMode, shares,
+    };
+    update(
+      (d) => ({ ...d, expenses: editing ? d.expenses.map((x) => (x.id === exp.id ? exp : x)) : [exp, ...d.expenses] }),
+      editing ? 'Gasto actualizado' : `Gasto agregado: ${clp(total)}`,
+      true,
+    );
+    nav.setMonth(date.slice(0, 7));
+    onClose();
+  };
+
+  // ----- Varios gastos -----
+  const parsed = useMemo(() => parseQuickAdd(text, data.members.filter((m) => m.status === 'active'), data.categories, me), [text, data.members, data.categories, me]);
+  const items = parsed.items.map((it) => ({ ...it, categoryId: catOverride[it.line] ?? it.categoryId, reviewed: catOverride[it.line] !== undefined }));
+  const multiTotal = items.reduce((t, it) => t + it.amount, 0);
+  const toReview = items.filter((it) => !it.guessed && !it.reviewed).length;
+  const perPerson: Record<Id, number> = {};
+  items.forEach((it) => {
+    const ids = it.split ?? splitIds;
+    splitEqual(it.amount, ids, payerId).forEach((s) => { perPerson[s.memberId] = (perPerson[s.memberId] ?? 0) + s.amount; });
+  });
+  const cycleCat = (line: number, current: Id) => {
+    const i = data.categories.findIndex((c) => c.id === current);
+    setCatOverride((o) => ({ ...o, [line]: data.categories[(i + 1) % data.categories.length].id }));
+  };
+  const reviewMulti = () => {
+    if (!items.length) return setError('Escribe al menos un gasto con su monto.');
+    if (!splitIds.length && items.some((it) => !it.split)) return setError('Elige entre quiénes se dividen.');
+    setError('');
+    setConfirming(true);
+  };
+  const saveMulti = () => {
+    const news: Expense[] = items.map((it) => {
+      const ids = it.split ?? splitIds;
+      return { id: newId('g'), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) };
+    });
+    update((d) => ({ ...d, expenses: [...news, ...d.expenses] }), `${news.length} gastos agregados · ${clp(multiTotal)}`, true);
+    nav.setMonth(date.slice(0, 7));
+    onClose();
+  };
+
+  const status = !total ? { txt: 'Primero ingresa el monto total', v: '', bg: 'var(--bg)', fg: 'var(--muted)' }
+    : left === 0 ? { txt: '✓ Cuadra con el total', v: clp(total), bg: 'var(--good-bg)', fg: 'var(--good-ink)' }
+    : left > 0 ? { txt: 'Faltan por asignar', v: clp(left), bg: 'var(--warn-bg)', fg: 'var(--warn-ink)' }
+    : { txt: 'Te pasaste del total por', v: clp(-left), bg: 'var(--bad-bg)', fg: 'var(--bad-ink)' };
+
+  const isMulti = mode === 'varios' && !editing;
+
+  return (
+    <Sheet title={editing ? 'Editar gasto' : confirming ? 'Revisa antes de agregar' : 'Agregar gasto'} label="Agregar gasto" onClose={onClose}>
+      {!editing && !confirming && (
+        <div className="seg" role="group" aria-label="Cantidad de gastos">
+          <button aria-pressed={mode === 'uno'} onClick={() => { setMode('uno'); setError(''); }}>Un gasto</button>
+          <button aria-pressed={mode === 'varios'} onClick={() => { setMode('varios'); setError(''); }}>Varios gastos</button>
+        </div>
+      )}
+
+      {confirming ? (
+        <>
+          <div className="notice" style={{ background: 'var(--info-bg)', color: 'var(--info-ink)' }}>
+            <span>{items.length} gastos · {payerId === me ? 'pagaste tú' : `pagó ${name(payerId)}`} · {longDay(date)}</span>
+            <strong style={{ fontSize: 17 }}>{clp(multiTotal)}</strong>
+          </div>
+          {toReview > 0 && <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>{toReview} {toReview === 1 ? 'gasto quedó' : 'gastos quedaron'} en "Otros". Vuelve a editar si quieres cambiarlos.</div>}
+          <div className="card" style={{ background: 'var(--bg)', boxShadow: 'none' }}>
+            {items.map((it) => {
+              const c = data.categories.find((x) => x.id === it.categoryId);
+              const ids = it.split ?? splitIds;
+              return (
+                <div className="row" key={it.line}>
+                  <CatTile cat={c} size={36} />
+                  <span className="row-main"><strong>{it.description}</strong><span>{c?.name} · {ids.length === 1 ? 'solo ' + name(ids[0]) : ids.length + ' personas'}</span></span>
+                  <strong>{clp(it.amount)}</strong>
+                </div>
+              );
+            })}
+          </div>
+          <div className="card" style={{ background: 'var(--bg)', boxShadow: 'none' }}>
+            <div className="card-sub" style={{ paddingTop: 10 }}>Así queda la parte de cada uno</div>
+            {ordered(Object.keys(perPerson)).map((id) => (
+              <div className="row" key={id}>
+                <Avatar member={data.members.find((m) => m.id === id)} size="sm" />
+                <span className="row-main"><strong>{name(id)}</strong></span>
+                <strong>{clp(perPerson[id])}</strong>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button className="btn big" onClick={() => setConfirming(false)}>Volver a editar</button>
+            <button className="btn primary big block" onClick={saveMulti}>Confirmar y agregar</button>
+          </div>
+        </>
+      ) : (
+        <>
+          {isMulti ? (
+            <div className="stack" style={{ gap: 10 }}>
+              <label className="field" htmlFor="multi">Un gasto por línea <span className="hint">Ej: "Super Lider 45.990", "uber 6500 solo Cata", "sushi 30 lucas entre yo y Diego"</span></label>
+              <textarea id="multi" className="input" value={text} onChange={(e) => { setText(e.target.value); setCatOverride({}); clearErr(); }} placeholder={'Super Lider 45.990\nBencina 30.000\nPizza 18.000 para 2'} />
+              {items.length > 0 && (
+                <div className="card" style={{ background: 'var(--bg)', boxShadow: 'none' }}>
+                  {items.map((it) => {
+                    const c = data.categories.find((x) => x.id === it.categoryId);
+                    const flag = !it.guessed && !it.reviewed;
+                    return (
+                      <div className="row" key={it.line}>
+                        <button onClick={() => cycleCat(it.line, it.categoryId)} aria-label={`Cambiar tipo de ${it.description}`} style={{ border: 0, background: 'transparent', padding: 0 }}><CatTile cat={c} size={36} /></button>
+                        <span className="row-main">
+                          <strong>{it.description}</strong>
+                          <span style={{ color: flag ? 'var(--warn-ink)' : undefined }}>{c?.name}{flag ? ' · Revisar categoría (toca el ícono)' : ''}</span>
+                        </span>
+                        <strong>{clp(it.amount)}</strong>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {parsed.bad.length > 0 && <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>No encontré monto en: {parsed.bad.join(', ')}</div>}
+            </div>
+          ) : (
+            <>
+              <div className="amount-box">
+                <label htmlFor="monto">¿Cuánto fue?</label>
+                <div className={`amount-input ${total ? 'has' : ''}`}>
+                  <span>$</span>
+                  <input id="monto" inputMode="numeric" autoComplete="off" value={formatTyping(amount)} onChange={(e) => { setAmount(e.target.value); clearErr(); }} placeholder="0" style={{ width: `${Math.max(2, formatTyping(amount).length + 1)}ch` }} />
+                </div>
+              </div>
+              <div className="cat-grid" role="group" aria-label="Tipo de gasto">
+                {data.categories.map((c) => (
+                  <button key={c.id} className="cat-btn" aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)} style={{ borderColor: categoryId === c.id ? c.color : undefined, background: categoryId === c.id ? c.tint : undefined }}>
+                    <span style={{ color: c.color }}><Icon name={c.icon} size={22} /></span>{c.short}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="field">{isMulti ? 'Quién pagó todos' : 'Quién pagó'}
+            <div className="chips">
+              {formPeople.map((m) => (
+                <button key={m.id} className="person-chip" aria-pressed={payerId === m.id} onClick={() => setPayerId(m.id)}>
+                  <Avatar member={m} size="sm" />{name(m.id)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="stack" style={{ gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>{isMulti ? 'Dividir cada uno en partes iguales entre' : 'Entre quiénes se divide'}</span>
+              <button className="btn link" onClick={() => setSplitIds(active)}>Todos</button>
+            </div>
+            {!isMulti && (
+              <div className="seg small" role="group" aria-label="Cómo se divide">
+                <button aria-pressed={splitMode === 'equal'} onClick={() => { setSplitMode('equal'); clearErr(); }}>Partes iguales</button>
+                <button aria-pressed={splitMode === 'amounts'} onClick={() => { setSplitMode('amounts'); clearErr(); }}>Montos distintos</button>
+              </div>
+            )}
+            <div className="split-people">
+              {formPeople.map((m) => {
+                const on = splitIds.includes(m.id);
+                return (
+                  <button key={m.id} className="split-person" aria-pressed={on} onClick={() => togglePerson(m.id)}>
+                    <span className="face" style={{ background: m.color, opacity: on ? 1 : 0.35 }}>
+                      {m.name[0]}
+                      <span className="mark" style={{ background: on ? 'var(--good)' : '#c9c7c0' }}>{on ? '✓' : '+'}</span>
+                    </span>
+                    {name(m.id)}
+                  </button>
+                );
+              })}
+            </div>
+            {!isMulti && splitMode === 'equal' && (
+              <div className="notice" style={{ background: 'var(--info-bg)', color: 'var(--info-ink)' }}>
+                <span>{!splitIds.length ? 'Elige al menos una persona' : splitIds.length === 1 ? 'Lo paga solo ' + name(splitIds[0]) : `Entre ${splitIds.length} personas`}</span>
+                <strong style={{ fontSize: 17 }}>{splitIds.length && total ? clp(total / splitIds.length) + (splitIds.length > 1 ? ' c/u' : '') : '$0'}</strong>
+              </div>
+            )}
+            {!isMulti && splitMode === 'amounts' && (
+              <>
+                <div className="shares">
+                  {ordered(splitIds).map((id) => (
+                    <div className="share-row" key={id}>
+                      <Avatar member={data.members.find((m) => m.id === id)} size="sm" />
+                      <strong style={{ flex: 1 }}>{name(id)}</strong>
+                      <span className="money">$<input inputMode="numeric" aria-label={`Monto de ${name(id)}`} value={formatTyping(drafts[id] ?? '')} placeholder={total && splitIds.length ? formatTyping(String(Math.round(total / splitIds.length))) : '0'} onChange={(e) => { setDrafts((d) => ({ ...d, [id]: e.target.value })); clearErr(); }} /></span>
+                    </div>
+                  ))}
+                  <div className="share-status" style={{ background: status.bg, color: status.fg }}><span>{status.txt}</span><strong>{status.v}</strong></div>
+                </div>
+                {total > 0 && left > 0 && empties.length > 0 && (
+                  <button className="btn sm" style={{ alignSelf: 'flex-start', color: 'var(--accent)' }} onClick={() => setDrafts(Object.fromEntries(fillRemaining(total, entries).map((s) => [s.memberId, String(s.amount)])))}>
+                    Repartir {clp(left)} entre {empties.length === 1 ? name(empties[0]) : `los ${empties.length} sin monto`}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button className="chip" aria-pressed={date === nav.today} onClick={() => setDate(nav.today)}>Hoy</button>
+            <button className="chip" aria-pressed={date === yesterday} onClick={() => setDate(yesterday)}>Ayer</button>
+            <label className="sr-only" htmlFor="fecha">Fecha del gasto</label>
+            <input id="fecha" type="date" className="input" style={{ height: 40, width: 'auto', borderRadius: 20 }} value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+
+          {!isMulti && (
+            <label className="field">Nota <span className="hint">(opcional)</span>
+              <input className="input" style={{ height: 44 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej: compra en la feria" />
+            </label>
+          )}
+
+          {error && <div className="alert" role="alert">{error}</div>}
+          <button className="btn primary big block" onClick={isMulti ? reviewMulti : saveOne}>
+            {isMulti ? (items.length ? `Revisar ${items.length} ${items.length === 1 ? 'gasto' : 'gastos'} · ${clp(multiTotal)}` : 'Revisar gastos') : editing ? 'Guardar cambios' : total ? `Agregar ${clp(total)}` : 'Agregar gasto'}
+          </button>
+        </>
+      )}
+    </Sheet>
+  );
+}

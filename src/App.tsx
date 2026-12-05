@@ -1,122 +1,146 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useMemo, useState } from 'react';
+import { dayKey, summarizeMonth } from './core';
+import { useStore } from './data/store';
+import { Icon } from './ui/Icon';
+import { MonthPicker } from './ui/common';
+import { themeById } from './ui/theme';
+import { Login } from './ui/screens/Login';
+import { Home } from './ui/screens/Home';
+import { Expenses } from './ui/screens/Expenses';
+import { Budget } from './ui/screens/Budget';
+import { Balances } from './ui/screens/Balances';
+import { Settings } from './ui/screens/Settings';
+import { AddExpense } from './ui/sheets/AddExpense';
+import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
 
-function App() {
-  const [count, setCount] = useState(0)
+export type Screen = 'inicio' | 'gastos' | 'presupuesto' | 'saldos' | 'ajustes';
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+const TABS: { id: Screen; name: string; icon: string }[] = [
+  { id: 'inicio', name: 'Inicio', icon: 'home' },
+  { id: 'gastos', name: 'Gastos', icon: 'list' },
+  { id: 'presupuesto', name: 'Presupuesto', icon: 'ring' },
+  { id: 'saldos', name: 'Saldos', icon: 'scale' },
+];
+const TITLES: Record<Screen, string> = { inicio: 'Inicio', gastos: 'Gastos', presupuesto: 'Presupuesto', saldos: 'Saldos', ajustes: 'Ajustes' };
 
-      <div className="ticks"></div>
+const screenFromHash = (): Screen => {
+  const h = window.location.hash.replace('#/', '') as Screen;
+  return h in TITLES ? h : 'inicio';
+};
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+export interface Nav {
+  month: string;
+  today: string;
+  go: (s: Screen) => void;
+  setMonth: (m: string) => void;
+  openAdd: () => void;
+  openEdit: (id: string) => void;
+  openDetail: (id: string) => void;
 }
 
-export default App
+export default function App() {
+  const { data, toast, undo, dismissToast } = useStore();
+  const theme = themeById(data.theme);
+  const [today] = useState(() => dayKey(new Date()));
+  const [screen, setScreen] = useState<Screen>(screenFromHash);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [sheet, setSheet] = useState<{ kind: 'add' } | { kind: 'edit'; id: string } | { kind: 'detail'; id: string } | null>(null);
+
+  useEffect(() => {
+    const onHash = () => setScreen(screenFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
+    const r = document.documentElement.style;
+    r.setProperty('--primary', theme.primary);
+    r.setProperty('--bg', theme.bg);
+    r.setProperty('--accent', theme.accent);
+  }, [theme]);
+
+  const summary = useMemo(() => summarizeMonth(month, data.members, data.expenses, data.payments), [month, data.members, data.expenses, data.payments]);
+
+  if (!data.session) return <><Login />{toast && <ToastView text={toast.text} canUndo={!!toast.undo} onUndo={undo} onClose={dismissToast} />}</>;
+
+  const go = (s: Screen) => {
+    window.location.hash = '/' + s;
+    setScreen(s);
+    window.scrollTo(0, 0);
+  };
+  const nav: Nav = {
+    month, today, go, setMonth,
+    openAdd: () => setSheet({ kind: 'add' }),
+    openEdit: (id) => setSheet({ kind: 'edit', id }),
+    openDetail: (id) => setSheet({ kind: 'detail', id }),
+  };
+  const activeCount = data.members.filter((m) => m.status === 'active').length;
+
+  return (
+    <div className="app">
+      <nav className="side" aria-label="Secciones">
+        <div className="brand">
+          <span className="brand-mark"><Icon name="logo" /></span>
+          <span><strong>{data.groupName}</strong><span>{activeCount} personas</span></span>
+        </div>
+        {TABS.map((t) => (
+          <button key={t.id} className="nav-btn" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+            <Icon name={t.icon} />{t.name}
+          </button>
+        ))}
+        <button className="nav-btn" aria-current={screen === 'ajustes' ? 'page' : undefined} onClick={() => go('ajustes')}>
+          <Icon name="gear" />Ajustes
+        </button>
+        <button className="add-big" onClick={nav.openAdd}><Icon name="plus" />Agregar gasto</button>
+      </nav>
+
+      <main className="main">
+        <div className="page">
+          <header className="topbar">
+            <div>
+              <div className="kicker">{screen === 'inicio' ? `${data.groupName} · ${activeCount} personas` : data.groupName}</div>
+              <h1>{TITLES[screen]}</h1>
+            </div>
+            <div className="topbar-actions">
+              {screen !== 'ajustes' && <MonthPicker month={month} today={today} onChange={setMonth} />}
+              {screen !== 'ajustes' && (
+                <button className="icon-btn mobile-only" onClick={() => go('ajustes')} aria-label="Ajustes"><Icon name="gear" size={18} /></button>
+              )}
+            </div>
+          </header>
+
+          {screen === 'inicio' && <Home nav={nav} summary={summary} />}
+          {screen === 'gastos' && <Expenses nav={nav} />}
+          {screen === 'presupuesto' && <Budget nav={nav} summary={summary} />}
+          {screen === 'saldos' && <Balances nav={nav} summary={summary} />}
+          {screen === 'ajustes' && <Settings />}
+
+          {data.sample && <p className="foot-note">Datos de ejemplo · puedes borrarlos en Ajustes</p>}
+        </div>
+      </main>
+
+      <nav className="tabbar" aria-label="Secciones">
+        {TABS.map((t) => (
+          <button key={t.id} className="tab" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+            <Icon name={t.icon} size={22} />{t.name}
+          </button>
+        ))}
+      </nav>
+      <button className="fab" onClick={nav.openAdd}><Icon name="plus" />Agregar</button>
+
+      {sheet?.kind === 'add' && <AddExpense nav={nav} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'edit' && <AddExpense nav={nav} editId={sheet.id} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'detail' && <ExpenseDetail id={sheet.id} nav={nav} onClose={() => setSheet(null)} />}
+      {toast && <ToastView text={toast.text} canUndo={!!toast.undo} onUndo={undo} onClose={dismissToast} />}
+    </div>
+  );
+}
+
+function ToastView({ text, canUndo, onUndo, onClose }: { text: string; canUndo: boolean; onUndo: () => void; onClose: () => void }) {
+  return (
+    <div className="toast" role="status">
+      <span>{text}</span>
+      {canUndo ? <button onClick={onUndo}>Deshacer</button> : <button onClick={onClose} aria-label="Cerrar aviso">OK</button>}
+    </div>
+  );
+}
