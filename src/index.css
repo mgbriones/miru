@@ -164,7 +164,9 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .amount-input { display: flex; align-items: baseline; justify-content: center; gap: 2px; max-width: 100%; }
 .amount-input span { font-size: 34px; font-weight: 800; color: #c9c7c0; }
 .amount-input.has span { color: var(--ink); }
-.amount-input input { border: 0; background: transparent; font-size: 48px; font-weight: 800; letter-spacing: -0.03em; padding: 0; width: 6ch; max-width: 260px; outline-offset: 6px; }
+.amount-input input { border: 0; background: transparent; font-size: 48px; font-weight: 800; letter-spacing: -0.03em; padding: 0; width: 6ch; max-width: 260px; }
+/* El monto se enfoca solo al abrir el formulario: sin recuadro, basta el cursor. */
+.amount-input input:focus, .amount-input input:focus-visible { outline: none; }
 .cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .cat-btn { border: 2px solid var(--line); border-radius: 16px; background: #fff; padding: 10px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
 .split-people { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 4px; }
