@@ -35,7 +35,7 @@ export interface Nav {
   /** Cuenta filtrada en Inicio, Gastos y Saldos ("all" = todas). */
   acc: string;
   setAcc: (id: string) => void;
-  /** Fechas de Gastos (por defecto, el mes actual). */
+  /** Fechas de Gastos y del resumen de Saldos (por defecto, el mes actual). */
   range: Range;
   openAdd: () => void;
   openEdit: (groupId: string, id: string) => void;
@@ -92,9 +92,10 @@ export default function App() {
   const scopeLabel = filtered
     ? `${filtered.g.groupName} · ${filtered.g.members.filter((m) => m.status === 'active').length} personas`
     : multi ? `Todas tus cuentas · ${accs.length} cuentas` : `${data.groupName} · ${activeCount} personas`;
-  const filterCount = (acc !== 'all' ? 1 : 0) + (screen === 'gastos' && !isDefaultRange(range, today) ? 1 : 0);
-  const canFilter = allAccounts && (multi || screen === 'gastos');
-  const resultsLabel = screen === 'gastos' ? 'Ver movimientos' : filtered ? `Ver ${filtered.g.groupName}` : 'Ver todas las cuentas';
+  const withDates = screen === 'gastos' || screen === 'saldos';
+  const filterCount = (acc !== 'all' ? 1 : 0) + (withDates && !isDefaultRange(range, today) ? 1 : 0);
+  const canFilter = allAccounts && (multi || withDates);
+  const resultsLabel = screen === 'gastos' ? 'Ver movimientos' : screen === 'saldos' ? 'Ver saldos' : filtered ? `Ver ${filtered.g.groupName}` : 'Ver todas las cuentas';
 
   return (
     <div className="app">
@@ -157,7 +158,7 @@ export default function App() {
       {showFilters && (
         <FilterSheet
           accs={accs} acc={acc} onAcc={setAcc} today={today}
-          range={screen === 'gastos' ? range : undefined} onRange={screen === 'gastos' ? setRange : undefined}
+          range={withDates ? range : undefined} onRange={withDates ? setRange : undefined}
           results={resultsLabel} onClose={() => setShowFilters(false)}
         />
       )}

@@ -1,4 +1,4 @@
-import { dayKey, daysInMonth, parseDay, shiftMonth } from '../core';
+import { dayKey, daysInMonth, monthName, parseDay, shiftMonth } from '../core';
 import type { Acc } from './accounts';
 import { Sheet } from './common';
 import { Icon } from './Icon';
@@ -30,6 +30,18 @@ function presets(today: string): { name: string; range: Range }[] {
   ];
 }
 
+const fmtDay = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+
+/** Cómo se nombra un rango: "Diciembre" si es un mes completo, si no "Del 1/12 al 15/12". */
+export function rangeLabel(r: Range): string {
+  const m = monthRange(r.from);
+  if (r.from === m.from && r.to === m.to) {
+    const name = monthName(r.from.slice(0, 7));
+    return name[0].toUpperCase() + name.slice(1);
+  }
+  return r.from === r.to ? `El ${fmtDay(r.from)}` : `Del ${fmtDay(r.from)} al ${fmtDay(r.to)}`;
+}
+
 export function isDefaultRange(r: Range, today: string): boolean {
   const m = monthRange(today);
   return r.from === m.from && r.to === m.to;
@@ -49,7 +61,7 @@ interface SheetProps {
   accs: Acc[];
   acc: string;
   onAcc: (id: string) => void;
-  /** Solo en Gastos: el rango de fechas. */
+  /** En Gastos y Saldos: el rango de fechas. */
   range?: Range;
   onRange?: (r: Range) => void;
   today: string;
@@ -57,7 +69,7 @@ interface SheetProps {
   onClose: () => void;
 }
 
-/** Panel de filtros: cuenta y, en Gastos, fechas. */
+/** Panel de filtros: cuenta y, en Gastos y Saldos, fechas. */
 export function FilterSheet({ accs, acc, onAcc, range, onRange, today, results, onClose }: SheetProps) {
   const clear = () => {
     onAcc('all');

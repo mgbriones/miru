@@ -1,15 +1,17 @@
-import { clp, consolidate, type PersonBalance } from '../../core';
+import { clp, consolidate, shareOf, type PersonBalance } from '../../core';
 import type { Nav } from '../../App';
 import { newId } from '../../data/appData';
 import { useStore } from '../../data/store';
 import { AccTag, inScope, useAccounts } from '../accounts';
 import { Icon } from '../Icon';
+import { rangeLabel } from '../Filters';
 
 const tone = (v: number) => (v > 0 ? 'var(--good)' : v < 0 ? 'var(--bad)' : 'var(--muted)');
 const rel = (v: number) => (v > 0 ? 'te debe ' + clp(v) : 'le debes ' + clp(-v));
 
 /**
- * Saldos por persona, sumando todas las cuentas (o solo la filtrada).
+ * Saldos por persona, sumando todas las cuentas (o solo la filtrada). Arriba, lo pendiente (todo el
+ * historial) y lo gastado en las fechas elegidas.
  * Registrar un pago anota uno en cada cuenta con saldo, por su monto exacto, así todas quedan a mano.
  */
 export function Balances({ nav }: { nav: Nav }) {
@@ -19,6 +21,22 @@ export function Balances({ nav }: { nav: Nav }) {
   const people = consolidate(scope.map((a) => a.view)).filter((p) => p.total !== 0);
   const owedToMe = people.filter((p) => p.total > 0).reduce((t, p) => t + p.total, 0);
   const iOwe = people.filter((p) => p.total < 0).reduce((t, p) => t - p.total, 0);
+
+  // Lo gastado en las fechas del filtro (por defecto, este mes).
+  const { from, to } = nav.range;
+  const inRange = (d: string) => d >= from && d <= to;
+  let spent = 0;
+  let mine = 0;
+  let moves = 0;
+  const byAcc: { a: (typeof scope)[number]; v: number }[] = [];
+  for (const a of scope) {
+    const es = a.g.expenses.filter((e) => inRange(e.date));
+    moves += es.length + a.g.payments.filter((p) => inRange(p.date)).length;
+    const s = es.reduce((t, e) => t + e.amount, 0);
+    spent += s;
+    mine += es.reduce((t, e) => t + shareOf(e.shares, a.g.meId), 0);
+    if (s) byAcc.push({ a, v: s });
+  }
 
   const register = (p: PersonBalance) => {
     const parts = p.parts.filter((x) => x.net !== 0);
@@ -36,16 +54,31 @@ export function Balances({ nav }: { nav: Nav }) {
   return (
     <div className="grid-2">
       <div className="stack">
-        <section className="card pad" aria-label="Resumen de saldos">
+        <section className="card range-summary" aria-label="Resumen de saldos">
+          <div className="range-head"><strong>Pendiente hoy</strong><span>Todo el historial</span></div>
           <div className="range-tiles two">
             <div className="good"><span>Te deben</span><strong>{clp(owedToMe)}</strong></div>
             <div className="bad"><span>Debes</span><strong>{clp(iOwe)}</strong></div>
           </div>
-          <p className="card-sub" style={{ paddingTop: 10, paddingBottom: 0 }}>
+          <p className="card-sub" style={{ padding: 0 }}>
             {nav.acc === 'all' && multi
               ? `Sumando ${scope.length} cuentas. Si alguien está en varias, se compensa y queda un solo saldo con esa persona.`
               : `Solo ${scope[0]?.g.groupName ?? ''}.`}
           </p>
+
+          <div className="range-head range-divider">
+            <strong>{rangeLabel(nav.range)}</strong>
+            <span>{moves} {moves === 1 ? 'movimiento' : 'movimientos'}</span>
+          </div>
+          <div className="range-tiles two">
+            <div><span>Gastado</span><strong>{clp(spent)}</strong></div>
+            <div><span>Tu parte</span><strong>{clp(mine)}</strong></div>
+          </div>
+          {multi && byAcc.length > 0 && (
+            <div className="chips no-bar">
+              {byAcc.map(({ a, v }) => <span key={a.g.groupId} className="acc-tag lg" style={{ background: a.tint, color: a.color }}>{a.g.groupName} {clp(v)}</span>)}
+            </div>
+          )}
         </section>
       </div>
 
