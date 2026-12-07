@@ -31,6 +31,11 @@ export interface Backend {
     nuevo: (nombre: string) => Promise<string | void>;
     unirse: (codigo: string) => Promise<string | void>;
   };
+  /** Solo para administradores (modo remoto): crear cuentas para otras personas. */
+  admin?: {
+    /** Devuelve un mensaje de error, o nada si salió bien. */
+    crearCuenta: (p: { name: string; email: string; invitarAlGrupo: boolean }) => Promise<string | void>;
+  };
 }
 
 const localBackend: Backend = {
@@ -42,6 +47,8 @@ interface Store {
   mode: Backend['mode'];
   /** Selector de grupos; solo en modo remoto. */
   grupos: Backend['grupos'] | null;
+  /** Herramientas de administrador; null si la persona no lo es. */
+  admin: Backend['admin'] | null;
   signOut: () => void;
   data: AppData;
   /** Cambia los datos. Con `toast` muestra un aviso; con `undoable`, el aviso ofrece Deshacer. */
@@ -170,6 +177,7 @@ export function ReadyStore({ initial, backend, children }: { initial: AppData; b
   const value = useMemo<Store>(() => ({
     mode: backend.mode,
     grupos: backend.grupos ?? null,
+    admin: backend.admin ?? null,
     signOut: backend.signOut ?? (() => setData((d) => ({ ...d, session: null }))),
     data,
     update,

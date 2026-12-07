@@ -8,10 +8,11 @@ import { getDb } from '../../data/db/client';
 import { exportSql } from '../../data/db/exportSql';
 import { tableCounts } from '../../data/db/repo';
 import { InvitePanel } from '../Invite';
+import { BuscarEInvitar } from '../Invitaciones';
 import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
 
 export function Settings() {
-  const { data, update, mode, signOut, notify } = useStore();
+  const { data, update, mode, signOut, notify, admin } = useStore();
   const me = data.members.find((m) => m.id === data.meId);
   const [newName, setNewName] = useState('');
   const [confirm, setConfirm] = useState<{ id: string; step: 'choose' | 'perm' } | null>(null);
@@ -101,14 +102,20 @@ export function Settings() {
               </div>
             );
           })}
-          <form style={{ display: 'flex', gap: 8, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); addMember(); }}>
-            <label className="sr-only" htmlFor="new-member">Nombre de la persona</label>
-            <input id="new-member" className="input" style={{ height: 44 }} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nombre de la persona" />
-            <button className="btn primary" type="submit" disabled={!newName.trim()}>Agregar</button>
-          </form>
+          {remoto ? (
+            // Con cuentas: solo se suma a quien ya tiene cuenta en Miru, por invitación.
+            <BuscarEInvitar groupId={data.groupId} notify={notify} />
+          ) : (
+            <form style={{ display: 'flex', gap: 8, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); addMember(); }}>
+              <label className="sr-only" htmlFor="new-member">Nombre de la persona</label>
+              <input id="new-member" className="input" style={{ height: 44 }} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nombre de la persona" />
+              <button className="btn primary" type="submit" disabled={!newName.trim()}>Agregar</button>
+            </form>
+          )}
         </section>
 
         {remoto && <InviteCard groupId={data.groupId} userId={data.profileId} notify={notify} />}
+        {admin && <AdminCard crearCuenta={admin.crearCuenta} groupName={data.groupName} notify={notify} />}
 
         <section className="card" style={{ paddingBottom: 16 }} aria-label="Tipos de gasto">
           <div className="card-title">Tipos de gasto</div>
@@ -306,6 +313,61 @@ function InviteCard({ groupId, userId, notify }: { groupId: string; userId: stri
       <div className="card-title">Invitar al grupo</div>
       <div className="card-sub">Quien abra el enlace crea su cuenta y entra a este grupo. Vale 14 días.</div>
       <div style={{ paddingTop: 8 }}><InvitePanel groupId={groupId} userId={userId} notify={notify} /></div>
+    </section>
+  );
+}
+
+const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
+ * Solo para administradores: crea la cuenta de otra persona. La persona recibe un correo para elegir
+ * su contraseña (nadie más la conoce) y, si se marca, recibe en su sesión una invitación a este grupo.
+ */
+function AdminCard({ crearCuenta, groupName, notify }: {
+  crearCuenta: (p: { name: string; email: string; invitarAlGrupo: boolean }) => Promise<string | void>;
+  groupName: string;
+  notify: (text: string) => void;
+}) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [sumar, setSumar] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const enviar = async () => {
+    if (!name.trim()) return setError('Escribe el nombre de la persona.');
+    if (!EMAIL_OK.test(email.trim())) return setError('Revisa el correo, parece incompleto.');
+    setBusy(true);
+    setError('');
+    const fallo = await crearCuenta({ name: name.trim(), email: email.trim(), invitarAlGrupo: sumar });
+    setBusy(false);
+    if (fallo) return setError(fallo);
+    notify(`Listo: le enviamos un correo a ${email.trim()} para que cree su contraseña`);
+    setName('');
+    setEmail('');
+  };
+
+  return (
+    <section className="card" style={{ paddingBottom: 16 }} aria-label="Administración">
+      <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        Administración
+        <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 10, background: 'var(--info-bg)', color: 'var(--info-ink)' }}>Admin</span>
+      </div>
+      <div className="card-sub">Crea la cuenta de otra persona. Le llega un correo para elegir su contraseña.</div>
+      <form className="stack" style={{ gap: 10, paddingTop: 8 }} onSubmit={(e) => { e.preventDefault(); void enviar(); }} noValidate>
+        <label className="field">Nombre
+          <input className="input" style={{ height: 44 }} autoComplete="off" value={name} onChange={(e) => { setName(e.target.value); setError(''); }} placeholder="Como aparecerá en los gastos" />
+        </label>
+        <label className="field">Correo
+          <input className="input" style={{ height: 44 }} type="email" inputMode="email" autoComplete="off" value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }} placeholder="nombre@correo.cl" />
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
+          <input type="checkbox" checked={sumar} onChange={(e) => setSumar(e.target.checked)} style={{ width: 18, height: 18 }} />
+          Invitarla también a «{groupName}»
+        </label>
+        {error && <div className="alert" role="alert">{error}</div>}
+        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Creando…' : 'Crear cuenta y enviar correo'}</button>
+      </form>
     </section>
   );
 }

@@ -11,6 +11,7 @@ import { Budget } from './ui/screens/Budget';
 import { Balances } from './ui/screens/Balances';
 import { Settings } from './ui/screens/Settings';
 import { AddExpense } from './ui/sheets/AddExpense';
+import { InvitacionesRecibidas } from './ui/Invitaciones';
 import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
 import { GroupSwitcher } from './ui/GroupSwitcher';
 
@@ -121,6 +122,8 @@ export default function App() {
             </div>
           </header>
 
+          {grupos && <InvitacionesRecibidas userId={data.profileId} onAceptada={(id) => grupos.cambiar(id)} />}
+
           {screen === 'inicio' && <Home nav={nav} summary={summary} />}
           {screen === 'gastos' && <Expenses nav={nav} />}
           {screen === 'presupuesto' && <Budget nav={nav} summary={summary} />}
@@ -131,14 +134,22 @@ export default function App() {
         </div>
       </main>
 
+      {/* Celular: dos pestañas, el botón de agregar al centro y dos pestañas más. */}
       <nav className="tabbar" aria-label="Secciones">
-        {TABS.map((t) => (
+        {TABS.slice(0, 2).map((t) => (
+          <button key={t.id} className="tab" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+            <Icon name={t.icon} size={22} />{t.name}
+          </button>
+        ))}
+        <span className="tab-add-slot">
+          <button className="tab-add" onClick={nav.openAdd} aria-label="Agregar gasto"><Icon name="plus" size={28} stroke={2.4} /></button>
+        </span>
+        {TABS.slice(2).map((t) => (
           <button key={t.id} className="tab" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
             <Icon name={t.icon} size={22} />{t.name}
           </button>
         ))}
       </nav>
-      <button className="fab" onClick={nav.openAdd}><Icon name="plus" />Agregar</button>
 
       {sheet?.kind === 'add' && <AddExpense nav={nav} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'edit' && <AddExpense nav={nav} editId={sheet.id} onClose={() => setSheet(null)} />}

@@ -157,9 +157,9 @@ export function AddExpense({ nav, editId, onClose }: Props) {
               </div>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button className="btn big" onClick={() => setConfirming(false)}>Volver a editar</button>
-            <button className="btn primary big block" onClick={saveMulti}>Confirmar y agregar</button>
+          <div className="sheet-cta" style={{ display: 'flex', gap: 10 }}>
+            <button className="btn big" style={{ height: 64 }} onClick={() => setConfirming(false)}>Volver a editar</button>
+            <button className="btn cta block" onClick={saveMulti}><Icon name="check" size={22} stroke={2.6} />Confirmar y agregar</button>
           </div>
         </>
       ) : (
@@ -283,9 +283,13 @@ export function AddExpense({ nav, editId, onClose }: Props) {
           )}
 
           {error && <div className="alert" role="alert">{error}</div>}
-          <button className="btn primary big block" onClick={isMulti ? reviewMulti : saveOne}>
-            {isMulti ? (items.length ? `Revisar ${items.length} ${items.length === 1 ? 'gasto' : 'gastos'} · ${clp(multiTotal)}` : 'Revisar gastos') : editing ? 'Guardar cambios' : total ? `Agregar ${clp(total)}` : 'Agregar gasto'}
-          </button>
+          {/* Botón principal: grande y siempre visible al pie del formulario */}
+          <div className="sheet-cta">
+            <button className="btn cta block" onClick={isMulti ? reviewMulti : saveOne}>
+              <Icon name={editing ? 'check' : 'plus'} size={24} stroke={2.6} />
+              {isMulti ? (items.length ? `Revisar ${items.length} ${items.length === 1 ? 'gasto' : 'gastos'} · ${clp(multiTotal)}` : 'Revisar gastos') : editing ? 'Guardar cambios' : total ? `Agregar ${clp(total)}` : 'Agregar gasto'}
+            </button>
+          </div>
         </>
       )}
     </Sheet>

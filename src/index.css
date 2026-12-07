@@ -57,16 +57,18 @@ h1, h2, h3, p { margin: 0; }
 .foot-note { font-size: 12px; color: var(--faint); text-align: center; }
 
 .tabbar { display: none; }
-.fab { display: none; }
 
 @media (max-width: 899px) {
   .side { display: none; }
   .page { padding: 18px 16px 120px; gap: 16px; }
   .topbar h1 { font-size: 26px; }
-  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(10px); border-top: 1px solid #e4e2db; padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .tabbar { display: grid; grid-template-columns: 1fr 1fr 84px 1fr 1fr; align-items: end; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(10px); border-top: 1px solid #e4e2db; padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
   .tab { border: 0; background: transparent; color: var(--faint); font-size: 11px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; }
   .tab[aria-current='page'] { color: var(--primary); }
-  .fab { display: flex; position: fixed; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 21; height: 56px; padding: 0 22px 0 18px; border-radius: 28px; border: 0; background: var(--primary); color: #fff; font-weight: 800; font-size: 16px; align-items: center; gap: 8px; box-shadow: 0 10px 24px rgba(22, 23, 27, 0.28); }
+  /* Botón redondo de agregar, levantado sobre la barra como en la maqueta */
+  .tab-add-slot { position: relative; display: flex; justify-content: center; height: 100%; }
+  .tab-add { position: absolute; bottom: 10px; width: 68px; height: 68px; border-radius: 50%; border: 6px solid #f1f0ec; background: var(--primary); color: #fff; display: grid; place-items: center; box-shadow: 0 8px 20px rgba(22, 23, 27, 0.22); transition: transform 0.12s ease; }
+  .tab-add:active { transform: scale(0.94); }
 }
 
 /* ---------- Piezas ---------- */
@@ -96,6 +98,12 @@ h1, h2, h3, p { margin: 0; }
 .btn.sm { height: 36px; padding: 0 14px; font-size: 13px; border-radius: 18px; }
 .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .btn.big { height: 56px; border-radius: 16px; font-size: 16px; font-weight: 800; }
+.btn.cta { height: 64px; border-radius: 18px; border: 0; background: var(--primary); color: #fff; font-size: 18px; font-weight: 800; letter-spacing: -0.01em; gap: 10px; box-shadow: 0 12px 28px -6px rgba(22, 23, 27, 0.45); transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.btn.cta:hover { box-shadow: 0 16px 32px -6px rgba(22, 23, 27, 0.5); }
+.btn.cta:active { transform: scale(0.98); }
+/* Pie fijo del formulario: el botón principal queda siempre a la vista al desplazarse */
+.sheet-cta { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 14px 20px 20px; background: linear-gradient(rgba(255, 255, 255, 0), #fff 18px); z-index: 1; }
+@media (max-width: 899px) { .sheet-cta { padding-bottom: calc(20px + env(safe-area-inset-bottom)); margin-bottom: calc(-20px - env(safe-area-inset-bottom)); bottom: calc(-20px - env(safe-area-inset-bottom)); } }
 .btn.block { width: 100%; }
 .btn.danger { color: var(--bad-ink); border-color: #f1d4d2; }
 .btn.danger-fill { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -171,7 +179,7 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: 40; width: min(420px, calc(100% - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; min-height: 52px; border-radius: 14px; background: var(--primary); color: #fff; font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); }
 .toast button { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 700; }
-@media (max-width: 899px) { .toast { bottom: calc(150px + env(safe-area-inset-bottom)); } }
+@media (max-width: 899px) { .toast { bottom: calc(110px + env(safe-area-inset-bottom)); } }
 
 /* ---------- Login ---------- */
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: var(--bg); }
