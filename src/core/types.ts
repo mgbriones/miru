@@ -9,6 +9,8 @@ export interface Member {
   status: 'active' | 'archived';
   /** Cuenta de Miru de la persona (null si se agregó solo por nombre). Identifica a la misma persona en varios grupos. */
   profileId?: Id | null;
+  /** Personaje que eligió la persona como imagen (clave, ej. "zorro"); sin él se muestra su inicial. */
+  avatar?: string | null;
 }
 
 export interface Category {

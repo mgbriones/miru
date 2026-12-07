@@ -3,6 +3,7 @@ import { clp, consolidate, myNetIn, summarizeMonth } from '../../core';
 import type { Nav } from '../../App';
 import { AccTag, AccTile, inScope, useAccounts } from '../accounts';
 import { Icon } from '../Icon';
+import { Face } from '../common';
 import { ExpenseRow } from './Expenses';
 
 const tone = (v: number) => (v > 0 ? 'var(--good)' : v < 0 ? 'var(--bad)' : 'var(--muted)');
@@ -100,7 +101,7 @@ export function Home({ nav }: { nav: Nav }) {
             return (
               <div key={p.key} className="person-row">
                 <button className="row click" onClick={() => many && setOpen((o) => ({ ...o, [p.key]: !o[p.key] }))} aria-expanded={many ? isOpen : undefined}>
-                  <span className="avatar" style={{ background: p.color }} aria-hidden="true">{p.name[0]?.toUpperCase()}</span>
+                  <Face name={p.name} color={p.color} avatar={p.avatar} />
                   <span className="row-main">
                     <strong>{p.name}</strong>
                     <span>{many ? `En ${p.parts.length} cuentas · ${isOpen ? 'ocultar detalle' : 'toca para ver el detalle'}` : multi ? only?.g.groupName : p.total > 0 ? `${p.name} te debe` : p.total < 0 ? `Le debes a ${p.name}` : 'Están a mano'}</span>

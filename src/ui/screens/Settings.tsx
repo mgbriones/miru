@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { clp, purgeMember, removalImpact, type Category, type IconKey, type Member } from '../../core';
 import { initialData, newId } from '../../data/appData';
 import { useStore } from '../../data/store';
-import { Avatar, CatTile, Sheet } from '../common';
+import { Avatar, CatTile, Face, Sheet } from '../common';
+import { CHARACTERS } from '../characters';
 import { Icon } from '../Icon';
 import { getDb } from '../../data/db/client';
 import { exportSql } from '../../data/db/exportSql';
@@ -18,7 +19,7 @@ import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
  * para todas tus cuentas, y lo de una cuenta, que se elige con sus pestañas.
  */
 export function Settings({ today }: { today: string }) {
-  const { data, mode, signOut, notify, admin, theme, setTheme, groups } = useStore();
+  const { data, mode, notify, admin, theme, setTheme, groups } = useStore();
   const me = data.members.find((m) => m.id === data.meId);
   const remoto = mode === 'remote';
 
@@ -26,14 +27,7 @@ export function Settings({ today }: { today: string }) {
     <div className="stack">
       <h2 className="settings-head">General<span>Vale para todas tus cuentas</span></h2>
       <div className="grid-2 cols">
-        <section className="card pad" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '14px 18px' }} aria-label="Tu perfil">
-          <Avatar member={me} size="lg" />
-          <span className="row-main" style={{ minWidth: 160 }}>
-            <strong style={{ fontSize: 16 }}>{data.session?.name}</strong>
-            <span>{data.session?.email}</span>
-          </span>
-          <button className="btn danger" onClick={signOut}>Cerrar sesión</button>
-        </section>
+        <ProfileCard me={me} />
 
         <BudgetCard today={today} />
 
@@ -59,6 +53,132 @@ export function Settings({ today }: { today: string }) {
 
       <AccountsSection />
     </div>
+  );
+}
+
+const PASS_MIN = 6;
+
+/**
+ * Tu perfil: personaje, correo y clave. El correo cambia recién cuando abres el enlace que llega
+ * al correo nuevo; la clave pide la actual antes de cambiarla.
+ */
+function ProfileCard({ me }: { me?: Member }) {
+  const { data, perfil, signOut, notify } = useStore();
+  const [form, setForm] = useState<'correo' | 'clave' | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [correo, setCorreo] = useState('');
+  const [actual, setActual] = useState('');
+  const [nueva, setNueva] = useState('');
+  const [repetir, setRepetir] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
+
+  const cerrar = () => { setForm(null); setCorreo(''); setActual(''); setNueva(''); setRepetir(''); setError(''); };
+  const correr = async (fn: () => Promise<string | void>, ok: () => void) => {
+    setBusy(true);
+    setError('');
+    const fallo = await fn();
+    setBusy(false);
+    if (fallo) return setError(fallo);
+    ok();
+  };
+
+  const guardarCorreo = () => {
+    const c = correo.trim();
+    if (!EMAIL_OK.test(c)) return setError('Revisa el correo, parece incompleto.');
+    if (c.toLowerCase() === data.session?.email.toLowerCase()) return setError('Ese ya es tu correo.');
+    void correr(() => perfil!.cambiarCorreo(c), () => {
+      cerrar();
+      setAviso(`Te enviamos un enlace a tu correo actual y a ${c}. El cambio se hace cuando lo confirmes; mientras tanto sigues entrando con el actual.`);
+    });
+  };
+  const guardarClave = () => {
+    if (!actual) return setError('Escribe tu clave actual.');
+    if (nueva.length < PASS_MIN) return setError(`La clave nueva debe tener al menos ${PASS_MIN} caracteres.`);
+    if (nueva !== repetir) return setError('Las claves nuevas no coinciden.');
+    void correr(() => perfil!.cambiarClave(actual, nueva), () => { cerrar(); notify('Listo, cambiaste tu clave'); });
+  };
+  const elegir = (avatar: string | null) => {
+    setPicking(false);
+    void correr(() => perfil!.cambiarPersonaje(avatar), () => notify(avatar ? 'Listo, cambiaste tu imagen' : 'Volviste a tu inicial'));
+  };
+
+  return (
+    <section className="card" style={{ paddingBottom: 16 }} aria-label="Tu perfil">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 0 6px' }}>
+        {perfil ? (
+          <button type="button" className="face-btn" onClick={() => setPicking(true)} aria-label="Cambiar tu imagen">
+            <Avatar member={me} size="xl" />
+            <span className="face-edit" aria-hidden="true"><Icon name="edit" size={12} stroke={2.4} /></span>
+          </button>
+        ) : <Avatar member={me} size="lg" />}
+        <span className="row-main" style={{ minWidth: 0 }}>
+          <strong style={{ fontSize: 17 }}>{data.session?.name}</strong>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{data.session?.email}</span>
+        </span>
+      </div>
+
+      {aviso && <div className="notice" style={{ background: 'var(--info-bg)', color: 'var(--info-ink)', margin: '6px 0' }}>{aviso}</div>}
+
+      {perfil && (form === 'correo' ? (
+        <form className="stack profile-form" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); guardarCorreo(); }} noValidate>
+          <label className="field">Correo nuevo
+            <input className="input" style={{ height: 44 }} type="email" inputMode="email" autoComplete="email" autoFocus value={correo} onChange={(e) => { setCorreo(e.target.value); setError(''); }} placeholder="nombre@correo.cl" />
+          </label>
+          {error && <div className="alert" role="alert">{error}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn" onClick={cerrar}>Cancelar</button>
+            <button type="submit" className="btn primary block" disabled={busy}>{busy ? 'Enviando…' : 'Enviar enlace de confirmación'}</button>
+          </div>
+        </form>
+      ) : form === 'clave' ? (
+        <form className="stack profile-form" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); guardarClave(); }} noValidate>
+          <label className="field">Clave actual
+            <input className="input" style={{ height: 44 }} type="password" autoComplete="current-password" autoFocus value={actual} onChange={(e) => { setActual(e.target.value); setError(''); }} />
+          </label>
+          <label className="field">Clave nueva <span className="hint">Al menos {PASS_MIN} caracteres</span>
+            <input className="input" style={{ height: 44 }} type="password" autoComplete="new-password" value={nueva} onChange={(e) => { setNueva(e.target.value); setError(''); }} />
+          </label>
+          <label className="field">Repite la clave nueva
+            <input className="input" style={{ height: 44 }} type="password" autoComplete="new-password" value={repetir} onChange={(e) => { setRepetir(e.target.value); setError(''); }} />
+          </label>
+          {error && <div className="alert" role="alert">{error}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn" onClick={cerrar}>Cancelar</button>
+            <button type="submit" className="btn primary block" disabled={busy}>{busy ? 'Guardando…' : 'Cambiar clave'}</button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <button className="row click" onClick={() => { setForm('correo'); setAviso(''); }}>
+            <span className="row-main"><strong>Correo</strong><span>Con él entras a Miru</span></span>
+            <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent)' }}>Cambiar</span>
+          </button>
+          <button className="row click" onClick={() => { setForm('clave'); setAviso(''); }}>
+            <span className="row-main"><strong>Clave</strong><span>••••••••</span></span>
+            <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent)' }}>Cambiar</span>
+          </button>
+          {error && <div className="alert" role="alert" style={{ marginTop: 8 }}>{error}</div>}
+        </>
+      ))}
+      <button className="btn danger block" style={{ marginTop: 12 }} onClick={signOut}>Cerrar sesión</button>
+
+      {picking && (
+        <Sheet title="Elige tu imagen" label="Elige tu imagen" onClose={() => setPicking(false)}>
+          <p className="card-sub" style={{ padding: 0 }}>Así te verán en todas tus cuentas.</p>
+          <div className="char-grid">
+            {CHARACTERS.map(([key, emoji, label]) => (
+              <button key={key} type="button" className="char-btn" aria-pressed={me?.avatar === key} aria-label={label}
+                onClick={() => elegir(key)}>{emoji}</button>
+            ))}
+          </div>
+          <button className="btn block" aria-pressed={!me?.avatar} onClick={() => elegir(null)}>
+            <Face name={data.session?.name} color={me?.color} size="sm" />Usar mi inicial
+          </button>
+        </Sheet>
+      )}
+    </section>
   );
 }
 

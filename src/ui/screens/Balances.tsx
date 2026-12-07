@@ -4,6 +4,7 @@ import { newId } from '../../data/appData';
 import { useStore } from '../../data/store';
 import { AccTag, inScope, useAccounts } from '../accounts';
 import { Icon } from '../Icon';
+import { Face } from '../common';
 import { rangeLabel } from '../Filters';
 
 const tone = (v: number) => (v > 0 ? 'var(--good)' : v < 0 ? 'var(--bad)' : 'var(--muted)');
@@ -91,7 +92,7 @@ export function Balances({ nav }: { nav: Nav }) {
           return (
             <div key={p.key} className="settle-row">
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span className="avatar" style={{ background: p.color }} aria-hidden="true">{p.name[0]?.toUpperCase()}</span>
+                <Face name={p.name} color={p.color} avatar={p.avatar} />
                 <span className="row-main">
                   <strong>{p.total > 0 ? `${p.name} te paga` : `Le pagas a ${p.name}`}</strong>
                   <span>{many ? `Neto de ${parts.length} cuentas` : multi ? byId.get(parts[0].groupId)?.g.groupName : 'Para quedar a mano'}</span>

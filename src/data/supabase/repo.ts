@@ -12,6 +12,11 @@ function ok<T>(r: { data: T; error: { message: string } | null }): T {
 export interface Usuario { id: string; name: string; email: string }
 export interface GrupoResumen { id: string; name: string; createdBy: string }
 
+/** Cambia el personaje de la persona conectada (null = volver a la inicial). */
+export async function cambiarPersonaje(sb: SupabaseClient, id: string, avatar: string | null): Promise<void> {
+  ok(await sb.from('profiles').update({ avatar }).eq('id', id));
+}
+
 export async function miPerfil(sb: SupabaseClient, id: string): Promise<Usuario> {
   const row = ok(await sb.from('profiles').select('id, name, email').eq('id', id).single());
   return row as Usuario;
@@ -128,7 +133,7 @@ export async function crearInvitacion(sb: SupabaseClient, groupId: string, userI
 export async function loadData(sb: SupabaseClient, groupId: string, user: Usuario): Promise<AppData> {
   const [group, members, categories, expenses, shares, payments, budget] = await Promise.all([
     sb.from('groups').select('name, theme').eq('id', groupId).single(),
-    sb.from('group_members').select('id, name, color, status, profile_id').eq('group_id', groupId).order('sort').order('created_at'),
+    sb.from('group_members').select('id, name, color, status, profile_id, profiles(avatar)').eq('group_id', groupId).order('sort').order('created_at'),
     sb.from('categories').select('id, name, short, icon, color, tint').eq('group_id', groupId).order('sort'),
     sb.from('expenses').select('id, date, description, category_id, amount, payer_id, mode').eq('group_id', groupId)
       .order('date', { ascending: false }).order('created_at', { ascending: false }),
@@ -140,7 +145,7 @@ export async function loadData(sb: SupabaseClient, groupId: string, user: Usuari
   ]);
 
   const g = ok(group) as { name: string; theme: string };
-  const memberRows = ok(members) as { id: string; name: string; color: string; status: Member['status']; profile_id: string | null }[];
+  const memberRows = ok(members) as unknown as { id: string; name: string; color: string; status: Member["status"]; profile_id: string | null; profiles: { avatar: string | null } | null }[];
   const order = new Map(memberRows.map((m, i) => [m.id, i]));
   const sharesBy = new Map<string, Expense['shares']>();
   for (const s of ok(shares) as { expense_id: string; member_id: string; amount: number }[]) {
@@ -157,7 +162,7 @@ export async function loadData(sb: SupabaseClient, groupId: string, user: Usuari
     session: { name: user.name, email: user.email },
     groupName: g.name,
     theme: g.theme,
-    members: memberRows.map(({ id, name, color, status, profile_id }) => ({ id, name, color, status, profileId: profile_id })),
+    members: memberRows.map(({ id, name, color, status, profile_id, profiles }) => ({ id, name, color, status, profileId: profile_id, avatar: profiles?.avatar ?? null })),
     categories: ok(categories) as Category[],
     expenses: (ok(expenses) as { id: string; date: string; description: string; category_id: string | null; amount: number; payer_id: string; mode: Expense['mode'] }[])
       .map((e) => ({

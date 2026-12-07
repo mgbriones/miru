@@ -39,6 +39,13 @@ export interface Backend {
   };
   /** Recuerda la cuenta abierta para la próxima vez. */
   onCurrent?: (id: string) => void;
+  /** Tu perfil (modo remoto): personaje, correo y clave. Cada uno devuelve un mensaje de error, o nada. */
+  perfil?: {
+    cambiarPersonaje: (avatar: string | null) => Promise<string | void>;
+    /** Supabase manda un correo para confirmarlo; el correo cambia cuando se abre ese enlace. */
+    cambiarCorreo: (email: string) => Promise<string | void>;
+    cambiarClave: (actual: string, nueva: string) => Promise<string | void>;
+  };
   /** Solo para administradores (modo remoto): crear cuentas para otras personas. */
   admin?: {
     /** Devuelve un mensaje de error, o nada si salió bien. */
@@ -56,6 +63,8 @@ interface Store {
   mode: Backend['mode'];
   /** Selector de grupos; solo en modo remoto. */
   grupos: Backend['grupos'] | null;
+  /** Editar tu perfil; null en modo local. */
+  perfil: Backend['perfil'] | null;
   /** Herramientas de administrador; null si la persona no lo es. */
   admin: Backend['admin'] | null;
   signOut: () => void;
@@ -211,6 +220,17 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
     setCurrentId(id);
     backend.onCurrent?.(id);
   }, [backend]);
+  // Al cambiar el personaje se vuelve a leer todo, para verlo en cada cuenta donde aparece la persona.
+  const perfil = useMemo<Backend['perfil']>(() => backend.perfil && {
+    ...backend.perfil,
+    cambiarPersonaje: async (avatar) => {
+      const fallo = await backend.perfil!.cambiarPersonaje(avatar);
+      if (fallo) return fallo;
+      if (backend.reload) {
+        try { replaceAll(await backend.reload()); } catch (e) { console.error('No se pudo recargar', e); }
+      }
+    },
+  }, [backend, replaceAll]);
   const setBudget = useCallback((amount: number) => {
     setAll((list) => list.map((g) => (g.budget === amount ? g : { ...g, budget: amount })));
     show({ text: amount ? 'Tu presupuesto quedó en ' + clp(amount) : 'Quitaste tu presupuesto' });
@@ -233,6 +253,7 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
   const value = useMemo<Store>(() => ({
     mode: backend.mode,
     grupos: backend.grupos ?? null,
+    perfil: perfil ?? null,
     admin: backend.admin ?? null,
     signOut: backend.signOut ?? (() => update((d) => ({ ...d, session: null }))),
     data,
@@ -248,7 +269,7 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
     notify: (text) => show({ text }),
     undo,
     dismissToast: () => setToast(null),
-  }), [data, setCurrent, setBudget, theme, setTheme, all, update, updateGroup, toast, show, undo, backend]);
+  }), [perfil, data, setCurrent, setBudget, theme, setTheme, all, update, updateGroup, toast, show, undo, backend]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
