@@ -26,6 +26,8 @@ const PATHS: Record<string, string> = {
   close: 'M6 6l12 12M18 6L6 18',
   left: 'M15 6l-6 6 6 6',
   right: 'M9 6l6 6-6 6',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
   filter: 'M4 6h16M7 12h10M10 18h4',
   check: 'M5 12l5 5 9-10',

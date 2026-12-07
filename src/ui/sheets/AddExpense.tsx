@@ -78,6 +78,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
   // Varios gastos: al revisar se elige si cada uno va en partes iguales o con montos por persona.
   const [multiSplit, setMultiSplit] = useState<'equal' | 'amounts'>('equal');
   const [itemDrafts, setItemDrafts] = useState<Record<number, Record<Id, string>>>({});
+  const [openItems, setOpenItems] = useState<Record<number, boolean>>({});
 
   // Personas que se pueden elegir: activas + las que ya estaban en el gasto que se edita.
   const formPeople = data.members.filter((m) => m.status === 'active' || splitIds.includes(m.id) || payerId === m.id);
@@ -205,12 +206,20 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
               const falta = it.amount - es.reduce((t, x) => t + x.amount, 0);
               return (
                 <div key={it.line} style={{ borderTop: '1px solid var(--line-2)' }} className="multi-item">
-                  <div className="row" style={{ borderTop: 0 }}>
+                  {/* Con montos distintos, cada gasto se abre para escribir los montos; parten cerrados. */}
+                  <button type="button" className="row multi-head" disabled={!amounts} aria-expanded={amounts ? !!openItems[it.line] : undefined}
+                    onClick={() => setOpenItems((o) => ({ ...o, [it.line]: !o[it.line] }))}>
                     <CatTile cat={c} size={36} />
-                    <span className="row-main"><strong>{it.description}</strong><span>{c?.name} · {ids.length === 1 ? 'solo ' + name(ids[0]) : touched ? `entre ${ids.length}, montos distintos` : `${ids.length} personas, partes iguales`}</span></span>
+                    <span className="row-main">
+                      <strong>{it.description}</strong>
+                      <span style={{ color: touched && falta !== 0 ? 'var(--warn-ink)' : undefined }}>
+                        {ids.length === 1 ? 'solo ' + name(ids[0]) : !touched ? `${ids.length} personas, partes iguales` : falta === 0 ? `entre ${ids.length}, montos distintos ✓` : falta > 0 ? `faltan ${clp(falta)}` : `sobran ${clp(-falta)}`}
+                      </span>
+                    </span>
                     <strong>{clp(it.amount)}</strong>
-                  </div>
-                  {amounts && (
+                    {amounts && <span className="chev" aria-hidden="true"><Icon name={openItems[it.line] ? 'up' : 'down'} size={16} stroke={2.4} /></span>}
+                  </button>
+                  {amounts && openItems[it.line] && (
                     <div className="shares" style={{ paddingBottom: 10 }}>
                       {ids.map((id) => (
                         <div className="share-row" key={id}>
@@ -246,8 +255,8 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
             ))}
           </div>
           {error && <div className="alert" role="alert">{error}</div>}
-          <div className="sheet-cta" style={{ display: 'flex', gap: 10 }}>
-            <button className="btn big" style={{ height: 64 }} onClick={() => { setConfirming(false); setError(''); }}>Volver a editar</button>
+          <div className="sheet-cta two">
+            <button className="btn big" onClick={() => { setConfirming(false); setError(''); }}><Icon name="left" size={18} stroke={2.4} />Editar</button>
             <button className="btn cta block" onClick={saveMulti}><Icon name="check" size={22} stroke={2.6} />Confirmar y agregar</button>
           </div>
         </>
