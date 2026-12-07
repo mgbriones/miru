@@ -284,7 +284,6 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .search-results .row:first-child { border-top: 0; }
 .search-state { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .search-more { font-size: 12px; color: var(--faint); padding: 8px 0 10px; border-top: 1px solid var(--line-2); }
-.range-divider { border-top: 1px solid var(--line-2); padding-top: 10px; margin-top: 2px; }
 /* Encabezado de la lista de Gastos: las fechas elegidas y cuántos movimientos hay. */
 .list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px; font-size: 15px; }
 .list-head span { font-size: 13px; color: var(--muted); font-weight: 600; }
