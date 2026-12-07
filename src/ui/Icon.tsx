@@ -29,6 +29,7 @@ const PATHS: Record<string, string> = {
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
   filter: 'M4 6h16M7 12h10M10 18h4',
   check: 'M5 12l5 5 9-10',
+  share: 'M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   lock: 'M6 11V8a6 6 0 0 1 12 0v3M5 11h14v10H5z',

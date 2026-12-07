@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { crearInvitacion } from '../data/supabase/repo';
 import { sb } from '../data/supabase/client';
+import { Icon } from './Icon';
 
 /** Crea un enlace para sumar a otra persona al grupo (vale 14 días) y lo deja listo para copiar o compartir. */
 export function InvitePanel({ groupId, groupName, userId, notify }: { groupId: string; groupName?: string; userId: string; notify: (text: string) => void }) {
@@ -30,9 +31,19 @@ export function InvitePanel({ groupId, groupName, userId, notify }: { groupId: s
   };
   // El mensaje que acompaña al enlace al compartirlo.
   const mensaje = `Te invito a ${groupName ? `«${groupName}»` : 'mi cuenta'} en Miru para dividir los gastos. Entra con este enlace (vale 14 días):`;
-  const compartir = () => { void navigator.share({ title: 'Únete en Miru', text: mensaje, url: link }).catch(() => undefined); };
-  const puedeCompartir = typeof navigator.share === 'function';
-  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${mensaje} ${link}`)}`;
+  // Abre el menú de compartir del sistema (WhatsApp, Telegram, correo…). Donde no existe, copia el mensaje con el enlace.
+  const compartir = async () => {
+    if (typeof navigator.share === 'function') {
+      await navigator.share({ title: 'Únete en Miru', text: mensaje, url: link }).catch(() => undefined);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${mensaje} ${link}`);
+      notify('Copiaste la invitación: pégala en WhatsApp o donde quieras');
+    } catch {
+      notify('No se pudo copiar. Selecciona el enlace y cópialo a mano');
+    }
+  };
 
   return (
     <div className="stack" style={{ gap: 8 }}>
@@ -40,11 +51,9 @@ export function InvitePanel({ groupId, groupName, userId, notify }: { groupId: s
       {link ? (
         <>
           <input className="input" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Enlace de invitación" />
-          {/* En el celular, Compartir abre el menú del sistema (WhatsApp, Telegram, correo…). */}
-          {puedeCompartir && <button className="btn primary big block" onClick={compartir}>Compartir enlace</button>}
           <div style={{ display: 'flex', gap: 8 }}>
-            <a className="btn whatsapp" style={{ flex: 1 }} href={whatsapp} target="_blank" rel="noopener noreferrer" aria-label="Enviar por WhatsApp">WhatsApp</a>
-            <button className={puedeCompartir ? 'btn' : 'btn primary'} style={{ flex: 1 }} onClick={copiar}>Copiar</button>
+            <button className="btn primary" style={{ flex: 2 }} onClick={() => void compartir()}><Icon name="share" size={18} />Compartir</button>
+            <button className="btn" style={{ flex: 1 }} onClick={copiar}>Copiar</button>
           </div>
         </>
       ) : (
