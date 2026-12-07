@@ -1,0 +1,105 @@
+import { dayKey, daysInMonth, parseDay, shiftMonth } from '../core';
+import type { Acc } from './accounts';
+import { Sheet } from './common';
+import { Icon } from './Icon';
+
+export interface Range {
+  from: string;
+  to: string;
+}
+
+/** El mes de una fecha completo: del 1 al último día. */
+export function monthRange(day: string): Range {
+  const m = day.slice(0, 7);
+  return { from: m + '-01', to: `${m}-${String(daysInMonth(m)).padStart(2, '0')}` };
+}
+
+/** Atajos de fechas, calculados desde hoy. */
+function presets(today: string): { name: string; range: Range }[] {
+  const d = parseDay(today);
+  const monday = new Date(d);
+  monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const week = new Date(d);
+  week.setDate(d.getDate() - 6);
+  const prev = shiftMonth(today.slice(0, 7), -1);
+  return [
+    { name: 'Este mes', range: monthRange(today) },
+    { name: 'Esta semana', range: { from: dayKey(monday), to: today } },
+    { name: 'Últimos 7 días', range: { from: dayKey(week), to: today } },
+    { name: 'Mes anterior', range: monthRange(prev + '-01') },
+  ];
+}
+
+export function isDefaultRange(r: Range, today: string): boolean {
+  const m = monthRange(today);
+  return r.from === m.from && r.to === m.to;
+}
+
+/** Botón con ícono que abre los filtros; muestra cuántos hay activos. */
+export function FilterButton({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <button className="icon-btn filter-btn" onClick={onClick} aria-label={count ? `Filtros (${count} activos)` : 'Filtros'}>
+      <Icon name="filter" size={18} />
+      {count > 0 && <span className="badge">{count}</span>}
+    </button>
+  );
+}
+
+interface SheetProps {
+  accs: Acc[];
+  acc: string;
+  onAcc: (id: string) => void;
+  /** Solo en Gastos: el rango de fechas. */
+  range?: Range;
+  onRange?: (r: Range) => void;
+  today: string;
+  results: string;
+  onClose: () => void;
+}
+
+/** Panel de filtros: cuenta y, en Gastos, fechas. */
+export function FilterSheet({ accs, acc, onAcc, range, onRange, today, results, onClose }: SheetProps) {
+  const clear = () => {
+    onAcc('all');
+    if (onRange) onRange(monthRange(today));
+  };
+  return (
+    <Sheet title={range ? 'Filtrar movimientos' : 'Filtrar por cuenta'} label="Filtros" onClose={onClose}>
+      {accs.length > 1 && (
+        <div className="field">Cuenta
+          <div className="chips" style={{ flexWrap: 'wrap' }}>
+            <button className="chip" aria-pressed={acc === 'all'} onClick={() => onAcc('all')}>Todas</button>
+            {accs.map((a) => (
+              <button key={a.g.groupId} className="chip" aria-pressed={acc === a.g.groupId} onClick={() => onAcc(a.g.groupId)}>
+                <span style={{ width: 10, height: 10, borderRadius: 5, background: acc === a.g.groupId ? '#fff' : a.color }} />{a.g.groupName}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {range && onRange && (
+        <div className="field">Fechas
+          <div style={{ display: 'flex', gap: 8 }}>
+            <label className="field" style={{ flex: 1, fontSize: 12 }}>Desde
+              <input className="input" type="date" style={{ height: 42 }} value={range.from} max={range.to}
+                onChange={(e) => e.target.value && onRange({ from: e.target.value, to: e.target.value > range.to ? e.target.value : range.to })} />
+            </label>
+            <label className="field" style={{ flex: 1, fontSize: 12 }}>Hasta
+              <input className="input" type="date" style={{ height: 42 }} value={range.to} min={range.from}
+                onChange={(e) => e.target.value && onRange({ from: e.target.value < range.from ? e.target.value : range.from, to: e.target.value })} />
+            </label>
+          </div>
+          <div className="chips no-bar">
+            {presets(today).map((p) => (
+              <button key={p.name} className="chip" aria-pressed={range.from === p.range.from && range.to === p.range.to} onClick={() => onRange(p.range)}>{p.name}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 10 }}>
+        <button className="btn big" onClick={clear}>Limpiar</button>
+        <button className="btn primary big block" onClick={onClose}>{results}</button>
+      </div>
+    </Sheet>
+  );
+}

@@ -1,27 +1,63 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   checkAmounts, clp, dayKey, fillRemaining, formatTyping, longDay, parseDay, parseQuickAdd, splitEqual, toAmount,
   type Expense, type Id, type Share,
 } from '../../core';
 import type { Nav } from '../../App';
 import { newId } from '../../data/appData';
+import type { AppData } from '../../data/appData';
 import { useStore } from '../../data/store';
-import { Avatar, CatTile, Sheet, useNames } from '../common';
+import { AccTile, namesFor, useAccounts } from '../accounts';
+import { Avatar, CatTile, Sheet } from '../common';
 import { Icon } from '../Icon';
 
 interface Props {
   nav: Nav;
+  /** Cuenta del gasto que se edita (para uno nuevo, se elige en el formulario). */
+  groupId?: string;
   editId?: string;
   onClose: () => void;
 }
 
-export function AddExpense({ nav, editId, onClose }: Props) {
-  const { data, update } = useStore();
-  const { name, me } = useNames();
+/**
+ * Agregar o editar un gasto. Si la persona tiene varias cuentas, lo primero es elegir en cuál va:
+ * al cambiarla, el formulario muestra a los integrantes y los tipos de gasto de esa cuenta.
+ */
+export function AddExpense({ nav, groupId, editId, onClose }: Props) {
+  const { data } = useStore();
+  const { accs, byId, multi } = useAccounts();
+  const [gid, setGid] = useState(groupId ?? (nav.acc !== 'all' && byId.has(nav.acc) ? nav.acc : data.groupId));
+  const acc = byId.get(gid) ?? accs[0];
+  const picker = multi && !editId ? (
+    <div className="stack" style={{ gap: 8 }}>
+      <span style={{ fontSize: 13, fontWeight: 700, color: '#4a4d53' }}>¿En qué cuenta?</span>
+      <div className="acc-picker" role="group" aria-label="Cuenta del gasto">
+        {accs.map((a) => {
+          const on = a.g.groupId === acc.g.groupId;
+          const n = a.g.members.filter((m) => m.status === 'active').length;
+          return (
+            <button key={a.g.groupId} aria-pressed={on} onClick={() => setGid(a.g.groupId)} style={{ borderColor: on ? a.color : undefined, background: on ? a.tint : undefined }}>
+              <AccTile acc={a} size={36} />
+              <span className="row-main"><strong style={{ fontSize: 14 }}>{a.g.groupName}</strong><span style={{ fontSize: 12 }}>{n} {n === 1 ? 'persona' : 'personas'}</span></span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+  // Al cambiar de cuenta el formulario parte de nuevo con la gente y los tipos de esa cuenta.
+  return <ExpenseForm key={acc.g.groupId} nav={nav} g={acc.g} editId={editId} onClose={onClose} picker={picker} />;
+}
+
+function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData; editId?: string; onClose: () => void; picker: ReactNode }) {
+  const { updateGroup } = useStore();
+  const data = g;
+  const update = (fn: (d: AppData) => AppData, text?: string, undoable?: boolean) => updateGroup(g.groupId, fn, text, undoable);
+  const { name, me } = namesFor(g);
   const editing = editId ? data.expenses.find((e) => e.id === editId) : undefined;
   const active = data.members.filter((m) => m.status === 'active').map((m) => m.id);
   const yesterday = useMemo(() => { const d = parseDay(nav.today); d.setDate(d.getDate() - 1); return dayKey(d); }, [nav.today]);
-  const defaultDate = nav.today.slice(0, 7) === nav.month ? nav.today : nav.month + '-01';
+  const defaultDate = nav.today;
   const defaultCat = data.categories.find((c) => c.icon === 'super')?.id ?? data.categories[0]?.id ?? '';
 
   const [mode, setMode] = useState<'uno' | 'varios'>('uno');
@@ -74,10 +110,9 @@ export function AddExpense({ nav, editId, onClose }: Props) {
     };
     update(
       (d) => ({ ...d, expenses: editing ? d.expenses.map((x) => (x.id === exp.id ? exp : x)) : [exp, ...d.expenses] }),
-      editing ? 'Gasto actualizado' : `Gasto agregado: ${clp(total)}`,
+      editing ? 'Gasto actualizado' : `Gasto agregado en ${g.groupName}: ${clp(total)}`,
       true,
     );
-    nav.setMonth(date.slice(0, 7));
     onClose();
   };
 
@@ -106,8 +141,7 @@ export function AddExpense({ nav, editId, onClose }: Props) {
       const ids = it.split ?? splitIds;
       return { id: newId(), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) };
     });
-    update((d) => ({ ...d, expenses: [...news, ...d.expenses] }), `${news.length} gastos agregados · ${clp(multiTotal)}`, true);
-    nav.setMonth(date.slice(0, 7));
+    update((d) => ({ ...d, expenses: [...news, ...d.expenses] }), `${news.length} gastos agregados en ${g.groupName} · ${clp(multiTotal)}`, true);
     onClose();
   };
 
@@ -120,6 +154,7 @@ export function AddExpense({ nav, editId, onClose }: Props) {
 
   return (
     <Sheet title={editing ? 'Editar gasto' : confirming ? 'Revisa antes de agregar' : 'Agregar gasto'} label="Agregar gasto" onClose={onClose}>
+      {!confirming && picker}
       {!editing && !confirming && (
         <div className="seg" role="group" aria-label="Cantidad de gastos">
           <button aria-pressed={mode === 'uno'} onClick={() => { setMode('uno'); setError(''); }}>Un gasto</button>
