@@ -75,6 +75,9 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
   const [text, setText] = useState('');
   const [catOverride, setCatOverride] = useState<Record<number, Id>>({});
   const [confirming, setConfirming] = useState(false);
+  // Varios gastos: al revisar se elige si cada uno va en partes iguales o con montos por persona.
+  const [multiSplit, setMultiSplit] = useState<'equal' | 'amounts'>('equal');
+  const [itemDrafts, setItemDrafts] = useState<Record<number, Record<Id, string>>>({});
 
   // Personas que se pueden elegir: activas + las que ya estaban en el gasto que se edita.
   const formPeople = data.members.filter((m) => m.status === 'active' || splitIds.includes(m.id) || payerId === m.id);
@@ -121,10 +124,16 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
   const items = parsed.items.map((it) => ({ ...it, categoryId: catOverride[it.line] ?? it.categoryId, reviewed: catOverride[it.line] !== undefined }));
   const multiTotal = items.reduce((t, it) => t + it.amount, 0);
   const toReview = items.filter((it) => !it.guessed && !it.reviewed).length;
+  /** Con montos distintos, cada gasto de más de una persona lleva lo que le toca a cada una. */
+  // Si no se escribió ningún monto en un gasto, queda en partes iguales (lo que muestran los campos vacíos).
+  const showAmounts = (it: (typeof items)[number]) => multiSplit === 'amounts' && (it.split ?? splitIds).length > 1;
+  const byAmounts = (it: (typeof items)[number]) => showAmounts(it) && Object.values(itemDrafts[it.line] ?? {}).some((v) => toAmount(v) > 0);
+  const itemEntries = (it: (typeof items)[number]): Share[] =>
+    ordered(it.split ?? splitIds).map((memberId) => ({ memberId, amount: toAmount(itemDrafts[it.line]?.[memberId]) }));
   const perPerson: Record<Id, number> = {};
   items.forEach((it) => {
-    const ids = it.split ?? splitIds;
-    splitEqual(it.amount, ids, payerId).forEach((s) => { perPerson[s.memberId] = (perPerson[s.memberId] ?? 0) + s.amount; });
+    const shares = byAmounts(it) ? itemEntries(it) : splitEqual(it.amount, it.split ?? splitIds, payerId);
+    shares.forEach((s) => { perPerson[s.memberId] = (perPerson[s.memberId] ?? 0) + s.amount; });
   });
   const cycleCat = (line: number, current: Id) => {
     const i = data.categories.findIndex((c) => c.id === current);
@@ -137,10 +146,21 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
     setConfirming(true);
   };
   const saveMulti = () => {
-    const news: Expense[] = items.map((it) => {
+    const news: Expense[] = [];
+    for (const it of items) {
       const ids = it.split ?? splitIds;
-      return { id: newId(), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) };
-    });
+      if (!byAmounts(it)) {
+        news.push({ id: newId(), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) });
+        continue;
+      }
+      const check = checkAmounts(it.amount, itemEntries(it));
+      if (!check.ok) {
+        return setError(`En «${it.description}»: ` + (check.reason === 'empty' ? 'escribe cuánto le toca a cada persona.'
+          : check.reason === 'short' ? `faltan ${clp(check.diff)} para llegar a ${clp(it.amount)}.`
+          : `los montos suman más que ${clp(it.amount)}.`));
+      }
+      news.push({ id: newId(), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'amounts', shares: check.shares });
+    }
     update((d) => ({ ...d, expenses: [...news, ...d.expenses] }), `${news.length} gastos agregados en ${g.groupName} · ${clp(multiTotal)}`, true);
     onClose();
   };
@@ -169,15 +189,48 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
             <strong style={{ fontSize: 17 }}>{clp(multiTotal)}</strong>
           </div>
           {toReview > 0 && <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>{toReview} {toReview === 1 ? 'gasto quedó' : 'gastos quedaron'} en "Otros". Vuelve a editar si quieres cambiarlos.</div>}
+          <div className="field">¿Cómo se divide cada gasto?
+            <div className="seg small" role="group" aria-label="Cómo se divide cada gasto">
+              <button aria-pressed={multiSplit === 'equal'} onClick={() => { setMultiSplit('equal'); clearErr(); }}>Partes iguales</button>
+              <button aria-pressed={multiSplit === 'amounts'} onClick={() => { setMultiSplit('amounts'); clearErr(); }}>Montos distintos</button>
+            </div>
+          </div>
           <div className="card" style={{ background: 'var(--bg)', boxShadow: 'none' }}>
             {items.map((it) => {
               const c = data.categories.find((x) => x.id === it.categoryId);
-              const ids = it.split ?? splitIds;
+              const ids = ordered(it.split ?? splitIds);
+              const amounts = showAmounts(it);
+              const touched = byAmounts(it);
+              const es = touched ? itemEntries(it) : [];
+              const falta = it.amount - es.reduce((t, x) => t + x.amount, 0);
               return (
-                <div className="row" key={it.line}>
-                  <CatTile cat={c} size={36} />
-                  <span className="row-main"><strong>{it.description}</strong><span>{c?.name} · {ids.length === 1 ? 'solo ' + name(ids[0]) : ids.length + ' personas'}</span></span>
-                  <strong>{clp(it.amount)}</strong>
+                <div key={it.line} style={{ borderTop: '1px solid var(--line-2)' }} className="multi-item">
+                  <div className="row" style={{ borderTop: 0 }}>
+                    <CatTile cat={c} size={36} />
+                    <span className="row-main"><strong>{it.description}</strong><span>{c?.name} · {ids.length === 1 ? 'solo ' + name(ids[0]) : touched ? `entre ${ids.length}, montos distintos` : `${ids.length} personas, partes iguales`}</span></span>
+                    <strong>{clp(it.amount)}</strong>
+                  </div>
+                  {amounts && (
+                    <div className="shares" style={{ paddingBottom: 10 }}>
+                      {ids.map((id) => (
+                        <div className="share-row" key={id}>
+                          <Avatar member={data.members.find((m) => m.id === id)} size="sm" />
+                          <strong style={{ flex: 1 }}>{name(id)}</strong>
+                          <span className="money">$<input inputMode="numeric" aria-label={`Monto de ${name(id)} en ${it.description}`}
+                            value={formatTyping(itemDrafts[it.line]?.[id] ?? '')} placeholder={formatTyping(String(Math.round(it.amount / ids.length)))}
+                            onChange={(e) => { setItemDrafts((d) => ({ ...d, [it.line]: { ...d[it.line], [id]: e.target.value } })); clearErr(); }} /></span>
+                        </div>
+                      ))}
+                      {touched ? (
+                        <div className="share-status" style={falta === 0 ? { background: 'var(--good-bg)', color: 'var(--good-ink)' } : falta > 0 ? { background: 'var(--warn-bg)', color: 'var(--warn-ink)' } : { background: 'var(--bad-bg)', color: 'var(--bad-ink)' }}>
+                          <span>{falta === 0 ? '✓ Cuadra con el total' : falta > 0 ? 'Faltan por asignar' : 'Te pasaste del total por'}</span>
+                          <strong>{falta === 0 ? clp(it.amount) : clp(Math.abs(falta))}</strong>
+                        </div>
+                      ) : (
+                        <div className="share-status" style={{ background: 'var(--info-bg)', color: 'var(--info-ink)' }}><span>Sin montos, queda en partes iguales</span></div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -192,8 +245,9 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
               </div>
             ))}
           </div>
+          {error && <div className="alert" role="alert">{error}</div>}
           <div className="sheet-cta" style={{ display: 'flex', gap: 10 }}>
-            <button className="btn big" style={{ height: 64 }} onClick={() => setConfirming(false)}>Volver a editar</button>
+            <button className="btn big" style={{ height: 64 }} onClick={() => { setConfirming(false); setError(''); }}>Volver a editar</button>
             <button className="btn cta block" onClick={saveMulti}><Icon name="check" size={22} stroke={2.6} />Confirmar y agregar</button>
           </div>
         </>
@@ -254,7 +308,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
 
           <div className="stack" style={{ gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>{isMulti ? 'Dividir cada uno en partes iguales entre' : 'Entre quiénes se divide'}</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>{isMulti ? 'Entre quiénes se dividen' : 'Entre quiénes se divide'}</span>
               <button className="btn link" onClick={() => setSplitIds(active)}>Todos</button>
             </div>
             {!isMulti && (

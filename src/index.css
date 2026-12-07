@@ -288,3 +288,4 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 /* Encabezado de la lista de Gastos: las fechas elegidas y cuántos movimientos hay. */
 .list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 4px; font-size: 15px; }
 .list-head span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.multi-item:first-child { border-top: 0 !important; }
