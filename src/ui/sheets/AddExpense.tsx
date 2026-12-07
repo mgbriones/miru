@@ -126,6 +126,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
   const items = parsed.items.map((it) => ({ ...it, categoryId: catOverride[it.line] ?? it.categoryId, reviewed: catOverride[it.line] !== undefined }));
   const multiTotal = items.reduce((t, it) => t + it.amount, 0);
   const toReview = items.filter((it) => !it.guessed && !it.reviewed).length;
+  const unknownPayers = [...new Set(items.flatMap((it) => (it.payerUnknown ? [it.payerUnknown] : [])))];
   /** Con montos distintos, cada gasto de más de una persona lleva lo que le toca a cada una. */
   // Si no se escribió ningún monto en un gasto, queda en partes iguales (lo que muestran los campos vacíos).
   const showAmounts = (it: (typeof items)[number]) => multiSplit === 'amounts' && (it.split ?? splitIds).length > 1;
@@ -134,7 +135,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
     ordered(it.split ?? splitIds).map((memberId) => ({ memberId, amount: toAmount(itemDrafts[it.line]?.[memberId]) }));
   const perPerson: Record<Id, number> = {};
   items.forEach((it) => {
-    const shares = byAmounts(it) ? itemEntries(it) : splitEqual(it.amount, it.split ?? splitIds, payerId);
+    const shares = byAmounts(it) ? itemEntries(it) : splitEqual(it.amount, it.split ?? splitIds, it.payerId ?? payerId);
     shares.forEach((s) => { perPerson[s.memberId] = (perPerson[s.memberId] ?? 0) + s.amount; });
   });
   const cycleCat = (line: number, current: Id) => {
@@ -152,7 +153,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
     for (const it of items) {
       const ids = it.split ?? splitIds;
       if (!byAmounts(it)) {
-        news.push({ id: newId(), date: it.date ?? date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) });
+        news.push({ id: newId(), date: it.date ?? date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId: it.payerId ?? payerId, mode: 'equal', shares: splitEqual(it.amount, ids, it.payerId ?? payerId) });
         continue;
       }
       const check = checkAmounts(it.amount, itemEntries(it));
@@ -161,7 +162,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
           : check.reason === 'short' ? `faltan ${clp(check.diff)} para llegar a ${clp(it.amount)}.`
           : `los montos suman más que ${clp(it.amount)}.`));
       }
-      news.push({ id: newId(), date: it.date ?? date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'amounts', shares: check.shares });
+      news.push({ id: newId(), date: it.date ?? date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId: it.payerId ?? payerId, mode: 'amounts', shares: check.shares });
     }
     update((d) => ({ ...d, expenses: [...news, ...d.expenses] }), `${news.length} gastos agregados en ${g.groupName} · ${clp(multiTotal)}`, true);
     onClose();
@@ -191,9 +192,14 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
       {confirming ? (
         <>
           <div className="notice" style={{ background: 'var(--info-bg)', color: 'var(--info-ink)' }}>
-            <span>{items.length} gastos · {payerId === me ? 'pagaste tú' : `pagó ${name(payerId)}`} · {items.every((it) => it.date) ? 'cada uno con su fecha' : items.some((it) => it.date) ? `los sin fecha, ${longDay(date)}` : longDay(date)}</span>
+            <span>{items.length} gastos · {items.some((it) => it.payerId) ? 'cada uno con quién pagó' : payerId === me ? 'pagaste tú' : `pagó ${name(payerId)}`} · {items.every((it) => it.date) ? 'cada uno con su fecha' : items.some((it) => it.date) ? `los sin fecha, ${longDay(date)}` : longDay(date)}</span>
             <strong style={{ fontSize: 17 }}>{clp(multiTotal)}</strong>
           </div>
+          {unknownPayers.length > 0 && (
+            <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>
+              {unknownPayers.join(', ')} no {unknownPayers.length === 1 ? 'está' : 'están'} en {g.groupName}: esos gastos quedan como pagados por {payerId === me ? 'ti' : name(payerId)}.
+            </div>
+          )}
           {toReview > 0 && <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>{toReview} {toReview === 1 ? 'gasto quedó' : 'gastos quedaron'} en "Otros". Vuelve a editar si quieres cambiarlos.</div>}
           <div className="field">¿Cómo se divide cada gasto?
             <div className="seg small" role="group" aria-label="Cómo se divide cada gasto">
@@ -218,6 +224,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
                     <span className="row-main">
                       <strong>{it.date && <span className="item-date">{Number(it.date.slice(8))}/{Number(it.date.slice(5, 7))}</span>}{it.description}</strong>
                       <span style={{ color: touched && falta !== 0 ? 'var(--warn-ink)' : undefined }}>
+                        {it.payerId ? (it.payerId === me ? 'pagaste tú · ' : `pagó ${name(it.payerId)} · `) : ''}
                         {ids.length === 1 ? 'solo ' + name(ids[0]) : !touched ? `${ids.length} personas, partes iguales` : falta === 0 ? `entre ${ids.length}, montos distintos ✓` : falta > 0 ? `faltan ${clp(falta)}` : `sobran ${clp(-falta)}`}
                       </span>
                     </span>

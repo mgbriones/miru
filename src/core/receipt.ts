@@ -8,8 +8,17 @@ import { norm } from './quickAdd';
  *    que se descartan; en una boleta los montos van sin signo y un "-" marca un descuento.
  *  · Los encabezados de fecha ("Jueves 19 de Noviembre 2026", "19/11") fijan la fecha de lo que sigue.
  *  · Se descartan totales, impuestos, medios de pago y datos de la boleta, para no contar dos veces.
+ *  · Apps de gastos: "Pagado por X" dice quién pagó, y si la línea del monto no tiene nombre, el nombre
+ *    es la línea de arriba.
  */
-export interface ReceiptItem { description: string; amount: number; /** YYYY-MM-DD, si la foto lo dice. */ date?: string }
+export interface ReceiptItem {
+  description: string;
+  amount: number;
+  /** YYYY-MM-DD, si la foto lo dice. */
+  date?: string;
+  /** Quién pagó, si la foto lo dice ("Pagado por Diane"); "yo" si es la persona que usa la app. */
+  payer?: string;
+}
 export interface ReceiptRead {
   /** Nombre del local: la primera línea con letras y sin monto, si la hay (boletas). */
   store: string | null;
@@ -29,7 +38,10 @@ const CURRENCY = /([-–—])?\s*[$S]\s?(\d{1,3}(?:[.,]\d{3})+|\d{1,8})(?![\d.,]
 // Monto al final de la línea, sin $ (boletas): 1.290 · 1,290 · 12.990- (el - final suele ser un descuento).
 const END_AMOUNT = /([-–—])?\s*(\d{1,3}(?:[.,]\d{3})+|\d{2,8})\s*([-–—])?\s*$/;
 // Líneas que no son gastos: totales, impuestos, pago, datos de la boleta, abonos.
-const SKIP = /\b(sub\s*total|total|iva|neto|exento|efectivo|vuelto|cambio|tarjeta\s+de|debito|redcompra|webpay|pago\s+(?:recibido|tarjeta|tc)|pagado|abono|devolucion|reverso|rut|boleta|factura|folio|fecha|hora|caja|cajer[oa]|transacc?ion|autorizacion|cuotas?|puntos|ahorro|saldo|cupo|nro|ticket|sucursal|giro|telefono|fono)\b/;
+const SKIP = /\b(sub\s*total|total|iva|neto|exento|efectivo|vuelto|cambio|tarjeta\s+de|debito|redcompra|webpay|pago\s+(?:recibido|tarjeta|tc)|abono|devolucion|reverso|rut|boleta|factura|folio|fecha|hora|caja|cajer[oa]|transacc?ion|autorizacion|cuotas?|puntos|ahorro|saldo|cupo|nro|ticket|sucursal|giro|telefono|fono)\b/;
+const PAID_BY = /\bpagad[oa]\s+por\s+(.+?)[\s\-–—]*$/i;
+/** "Matias Briones (yo)" → "yo"; "Diane" → "Diane". */
+const payerName = (raw: string) => (/\(\s*yo\s*\)/i.test(raw) ? 'yo' : raw.replace(/[^\p{L}\s'.-]/gu, '').trim() || undefined);
 const DISCOUNT = /\b(dcto|descuento|desc\.?|rebaja)\b/;
 const TOTAL = /^\s*(total(\s+a\s+pagar)?|monto\s+total)\b/;
 // Intermediarios de pago que el banco antepone al comercio: "Payu *Uber", "Dp*Falabella", "Merpago*Lumiere".
@@ -60,6 +72,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** Fecha de la línea, si tiene una. Sin año: el más reciente que no quede en el futuro. */
 function findDate(line: string, today: string): { date: string; index: number; length: number } | null {
   const n = norm(line);
+  const rel = n.match(/^\s*(hoy|ayer|anteayer|antes de ayer)\s*$/);
+  if (rel) {
+    const t = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)));
+    t.setDate(t.getDate() - (rel[1] === 'hoy' ? 0 : rel[1] === 'ayer' ? 1 : 2));
+    return { date: `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`, index: 0, length: line.length };
+  }
   let d: number, m: number, y: number | undefined, index: number, length: number;
   const w = n.match(DATE_WORDS);
   const k = w ? null : line.match(DATE_NUM);
@@ -86,8 +104,8 @@ function findDate(line: string, today: string): { date: string; index: number; l
 function cleanName(raw: string): string {
   let s = raw.replace(/\s+/g, ' ').trim();
   // Restos de un ícono a la izquierda: "| 3 Payu", "[e Payu", "au. Payu", "| ES Decathlon".
-  const junk = /^[|[\]{}()<>«»•·*_=~#@]/.test(s);
-  s = s.replace(/^[|[\]{}()<>«»•·*_=~#@\s]+/, '');
+  const junk = /^[|[\]{}()<>«»•·*_=~#@/\\—–-]/.test(s);
+  s = s.replace(/^[|[\]{}()<>«»•·*_=~#@/\\—–\s-]+/, '');
   for (let i = 0; i < 2; i++) {
     const t = s.match(/^(\S+)\s+(.*)$/);
     if (!t || letters(t[2]) < 3) break;
@@ -113,6 +131,9 @@ export function readReceipt(text: string, today: string): ReceiptRead {
   let total: number | null = null;
   let store: string | null = null;
   let current: string | undefined;
+  // Última línea con letras y sin monto: en apps de gastos es el nombre del gasto que viene abajo.
+  let title: string | null = null;
+  let lastLine = -1;
 
   lines.forEach((line, i) => {
     const n = norm(line);
@@ -125,7 +146,12 @@ export function readReceipt(text: string, today: string): ReceiptRead {
       const m = ms[ms.length - 1];
       if (!m || m.index === undefined) {
         const f = findDate(line, today);
-        if (f) current = f.date;
+        const pb = line.match(PAID_BY);
+        const last = items[items.length - 1];
+        if (f) { current = f.date; title = null; }
+        // "Pagado por X" suelto justo debajo de un gasto que no lo traía: es de ese gasto.
+        else if (pb && last && !last.payer && lastLine === i - 1) last.payer = payerName(pb[1]);
+        else if (!pb && letters(line) >= 2 && !SKIP.test(n)) title = line;
         return;
       }
       amount = toAmount(m[2]);
@@ -159,10 +185,21 @@ export function readReceipt(text: string, today: string): ReceiptRead {
       date = f.date;
       rest = rest.slice(0, f.index) + ' ' + rest.slice(f.index + f.length);
     }
-    const description = cleanName(rest.replace(/^[\d\s.,x*#-]+(?=\p{L})/u, (p) => (/\d{3}/.test(p) ? p : '')));
+    // "Pagado por Diane": quién pagó. Se saca del nombre.
+    let payer: string | undefined;
+    const pb = rest.match(PAID_BY);
+    if (pb && pb.index !== undefined) {
+      payer = payerName(pb[1]);
+      rest = rest.slice(0, pb.index);
+    }
+    let description = cleanName(rest.replace(/^[\d\s.,x*#-]+(?=\p{L})/u, (p) => (/\d{3}/.test(p) ? p : '')));
+    // Sin nombre en la línea del monto: el nombre es la línea de arriba.
+    if (letters(description) < 2 && title) description = cleanName(title);
+    title = null;
     // Sin letras (códigos, "2 x 1.290") no es un gasto.
     if (letters(description) < 2) return;
-    items.push(date ? { description, amount, date } : { description, amount });
+    items.push({ description, amount, ...(date ? { date } : {}), ...(payer ? { payer } : {}) });
+    lastLine = i;
   });
   return { store, items, total };
 }
@@ -201,9 +238,9 @@ const fmtDate = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 
 // "solo", "entre" y "para" significan algo en Varios gastos (con quién se divide): se quitan de los nombres.
 const clean = (d: string) => d.replace(/\b(s[oó]lo|entre|para)\b/gi, '').replace(/\s+/g, ' ').trim();
 
-/** Línea para "Varios gastos": "19/11/2026 Uber $4994" (la fecha va solo si la foto la dice). */
+/** Línea para "Varios gastos": "19/11/2026 Uber $4994 pagó Diane" (fecha y quién pagó, solo si la foto los dice). */
 export const itemLine = (it: ReceiptItem, nombre: string) =>
-  `${it.date ? fmtDate(it.date) + ' ' : ''}${clean(it.description) || nombre} $${it.amount}`;
+  `${it.date ? fmtDate(it.date) + ' ' : ''}${clean(it.description) || nombre} $${it.amount}${it.payer ? ' pagó ' + it.payer : ''}`;
 
 /**
  * Convierte una foto en líneas para "Varios gastos". Con `soloTotal`, una sola línea con el total de la

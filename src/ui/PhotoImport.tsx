@@ -11,8 +11,21 @@ async function prepare(file: File): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(img.width * scale);
   canvas.height = Math.round(img.height * scale);
-  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   img.close();
+  // Capturas en modo oscuro (texto claro sobre negro): se invierten, el OCR lee mejor texto oscuro sobre claro.
+  const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let sum = 0;
+  for (let i = 0; i < px.data.length; i += 16) sum += px.data[i] * 0.3 + px.data[i + 1] * 0.59 + px.data[i + 2] * 0.11;
+  if (sum / (px.data.length / 16) < 110) {
+    for (let i = 0; i < px.data.length; i += 4) {
+      px.data[i] = 255 - px.data[i];
+      px.data[i + 1] = 255 - px.data[i + 1];
+      px.data[i + 2] = 255 - px.data[i + 2];
+    }
+    ctx.putImageData(px, 0, 0);
+  }
   return canvas;
 }
 

@@ -26,6 +26,10 @@ export interface QuickItem {
   guessed: boolean;
   /** Fecha escrita al inicio de la línea ("19/11/2026 Uber 4.994"), en YYYY-MM-DD. */
   date?: string;
+  /** Quién pagó, si la línea lo dice ("pagó Diane"). */
+  payerId?: Id;
+  /** El nombre de "pagó X" cuando no es nadie de la cuenta. */
+  payerUnknown?: string;
 }
 
 export interface QuickResult {
@@ -78,6 +82,17 @@ export function parseQuickAdd(text: string, members: Member[], categories: Categ
       if (!fd[3] && `${y}-${p2(fd[2])}-${p2(fd[1])}` > ref) y -= 1;
       date = `${y}-${p2(fd[2])}-${p2(fd[1])}`;
       s = s.slice(fd[0].length);
+    }
+
+    // "pagó Diane" / "pagado por yo": quién pagó este gasto (solo si es alguien de la cuenta, o "yo").
+    let payerId: Id | undefined;
+    let payerUnknown: string | undefined;
+    const pg = s.match(/\bpag(?:ó|o|ado\s+por)\s+(.+?)(?=\s+(?:s[oó]lo|entre)\b|$)/i);
+    if (pg && pg.index !== undefined) {
+      const ids = findPeople(pg[1]);
+      if (ids.length) payerId = ids[0];
+      else if (/^pag(ó|ado)/i.test(pg[0])) payerUnknown = pg[1].trim();
+      if (payerId || payerUnknown) s = (s.slice(0, pg.index) + ' ' + s.slice(pg.index + pg[0].length)).trim();
     }
 
     let split: Id[] | null = null;
@@ -139,7 +154,7 @@ export function parseQuickAdd(text: string, members: Member[], categories: Categ
     const guessed = !!cat;
     if (!cat) cat = categories.find((c) => c.icon === 'otros') ?? categories[0];
     description = description ? description[0].toUpperCase() + description.slice(1) : cat ? cat.name : 'Gasto';
-    items.push({ line, description, amount, split, categoryId: cat ? cat.id : '', guessed, ...(date ? { date } : {}) });
+    items.push({ line, description, amount, split, categoryId: cat ? cat.id : '', guessed, ...(date ? { date } : {}), ...(payerId ? { payerId } : {}), ...(payerUnknown ? { payerUnknown } : {}) });
   });
 
   return { items, bad };

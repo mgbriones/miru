@@ -97,6 +97,53 @@ describe('leer capturas del banco', () => {
   });
 });
 
+// Captura de otra app de gastos compartidos (modo oscuro), como la lee el OCR: el nombre arriba, el monto
+// junto a "Pagado por …" y a veces el "Pagado por" en la línea siguiente.
+const APP_GASTOS = `ayer
+Helado
+L Pagado por Ana Prueba (yo) $4.500
+=-/ Supermercado
+*—* Pagado por Beto $36.000
+-- Sushi + bebidas $52.300
+Pagado por Ana Prueba (yo) -
+03-12-2026
+Cafe en grano
+E Pagado por Beto $18.000`;
+
+describe('leer capturas de apps de gastos', () => {
+  const r = readReceipt(APP_GASTOS, HOY);
+
+  it('el nombre viene de la línea de arriba cuando la del monto solo dice quién pagó', () => {
+    expect(r.items.map((i) => [i.description, i.amount])).toEqual([
+      ['Helado', 4500], ['Supermercado', 36000], ['Sushi + bebidas', 52300], ['Cafe en grano', 18000],
+    ]);
+  });
+
+  it('"Pagado por" dice quién pagó; "(yo)" es la persona que usa la app', () => {
+    expect(r.items.map((i) => i.payer)).toEqual(['yo', 'Beto', 'yo', 'Beto']);
+  });
+
+  it('"ayer" y "03-12-2026" son fechas', () => {
+    expect(r.items.map((i) => i.date)).toEqual(['2026-12-06', '2026-12-06', '2026-12-06', '2026-12-03']);
+  });
+
+  it('Varios gastos entiende "pagó X": con alguien de la cuenta lo usa, si no avisa', () => {
+    const members = [{ id: 'b', name: 'Beto', color: '', status: 'active' as const }];
+    const cats: Category[] = [{ id: 'o', name: 'Otros', short: 'Otros', icon: 'otros', color: '', tint: '' }];
+    const lines = r.items.map((it) => itemLine(it, 'Gasto')).join('\n');
+    const q = parseQuickAdd(lines + '\nCine $8000 pagó Carla', members, cats, 'me', HOY).items;
+    expect(q.map((i) => i.payerId)).toEqual(['me', 'b', 'me', 'b', undefined]);
+    expect(q[4].payerUnknown).toBe('Carla');
+    expect(q[0]).toMatchObject({ description: 'Helado', amount: 4500, date: '2026-12-06' });
+  });
+
+  it('"pago" sin tilde dentro del nombre no se confunde con quién pagó', () => {
+    const q = parseQuickAdd('Pago luz 30.000', [], [{ id: 'o', name: 'Otros', short: 'Otros', icon: 'otros', color: '', tint: '' }], 'me', HOY).items[0];
+    expect(q.payerId).toBeUndefined();
+    expect(q.description).toBe('Pago luz');
+  });
+});
+
 describe('varias fotos', () => {
   it('no cuenta dos veces lo que aparece en el borde de dos capturas, pero sí los cargos repetidos de verdad', () => {
     const all = mergeReads([readReceipt(CARTOLA_1, HOY), readReceipt(CARTOLA_2, HOY)]);
