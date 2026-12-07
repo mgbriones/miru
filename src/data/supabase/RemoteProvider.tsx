@@ -6,10 +6,11 @@ import { InvitacionesRecibidas } from '../../ui/Invitaciones';
 import type { AppData } from '../appData';
 import { ReadyStore, type Backend } from '../store';
 import { sb } from './client';
-import { aceptarInvitacion, crearCuenta, crearGrupo, esAdmin, loadData, misGrupos, miPerfil, saveChanges, suscribir, type GrupoResumen, type Usuario } from './repo';
+import { aceptarInvitacion, crearCuenta, crearGrupo, eliminarGrupo, esAdmin, loadData, misGrupos, miPerfil, saveChanges, suscribir, type GrupoResumen, type Usuario } from './repo';
 
 const INVITE_KEY = 'miru:invitacion';
 const GROUP_KEY = 'miru:grupo';
+const AVISO_KEY = 'miru:aviso';
 
 /** Traduce los errores más comunes de Supabase Auth. */
 function traducir(msg: string): string {
@@ -131,14 +132,27 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
         return Promise.all(gs.map((g) => loadData(sb(), g.id, user)));
       },
       subscribe: (alCambiar) => suscribir(sb(), currentId, alCambiar),
+      onCurrent: (id) => localStorage.setItem(GROUP_KEY, id),
       grupos: {
-        lista: grupos,
+        lista: grupos.map((g) => ({ id: g.id, name: g.name, mia: g.createdBy === user.id })),
         cambiar: (id) => abrir(async () => id),
         nuevo: (nombre) => abrir(() => crearGrupo(sb(), nombre)),
         unirse: (codigo) => abrir(() => aceptarInvitacion(sb(), codigo)),
+        eliminar: async (id) => {
+          try {
+            await eliminarGrupo(sb(), id);
+            const nombre = grupos.find((g) => g.id === id)?.name;
+            if (nombre) sessionStorage.setItem(AVISO_KEY, `Eliminaste «${nombre}»`);
+            // Si era la abierta, se abre otra (o, sin cuentas, la pantalla para crear una).
+            if (localStorage.getItem(GROUP_KEY) === id) localStorage.removeItem(GROUP_KEY);
+            await entrar(user.id);
+          } catch (e) {
+            return e instanceof Error ? e.message : 'No se pudo eliminar la cuenta.';
+          }
+        },
       },
       admin: admin
-        ? { crearCuenta: ({ name, email, invitarAlGrupo }) => crearCuenta(sb(), { name, email, groupId: invitarAlGrupo ? currentId : undefined, redirectTo: volverA() }) }
+        ? { crearCuenta: ({ name, email, groupId }) => crearCuenta(sb(), { name, email, groupId, redirectTo: volverA() }) }
         : undefined,
     };
   }, [fase.t === 'listo' ? fase.carga : null, salir, entrar]); // eslint-disable-line react-hooks/exhaustive-deps

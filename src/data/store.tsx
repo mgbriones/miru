@@ -27,15 +27,22 @@ export interface Backend {
   subscribe?: (onChange: () => void) => () => void;
   /** Varios grupos por cuenta (modo remoto): la lista y cómo cambiar, crear otro o unirse. */
   grupos?: {
-    lista: { id: string; name: string }[];
+    /** `mia`: la creó esta persona, así que puede eliminarla. */
+    lista: { id: string; name: string; mia: boolean }[];
+    /** Vuelve a leer todo y deja abierta esa cuenta (por ejemplo, una recién aceptada). */
     cambiar: (id: string) => Promise<string | void>;
     nuevo: (nombre: string) => Promise<string | void>;
     unirse: (codigo: string) => Promise<string | void>;
+    /** Elimina la cuenta con todo lo que tiene. Solo quien la creó. */
+    eliminar: (id: string) => Promise<string | void>;
   };
+  /** Recuerda la cuenta abierta para la próxima vez. */
+  onCurrent?: (id: string) => void;
   /** Solo para administradores (modo remoto): crear cuentas para otras personas. */
   admin?: {
     /** Devuelve un mensaje de error, o nada si salió bien. */
-    crearCuenta: (p: { name: string; email: string; invitarAlGrupo: boolean }) => Promise<string | void>;
+    /** Con `groupId`, además la invita a esa cuenta. */
+    crearCuenta: (p: { name: string; email: string; groupId?: string }) => Promise<string | void>;
   };
 }
 
@@ -51,8 +58,13 @@ interface Store {
   /** Herramientas de administrador; null si la persona no lo es. */
   admin: Backend['admin'] | null;
   signOut: () => void;
-  /** La cuenta abierta (la que usan Ajustes y Presupuesto). */
+  /** La cuenta abierta (la que usan Ajustes y Presupuesto). Se elige en Ajustes. */
   data: AppData;
+  /** Abre otra cuenta de las ya cargadas. */
+  setCurrent: (groupId: string) => void;
+  /** Paleta de colores: es de la persona en este dispositivo, no de una cuenta. */
+  theme: string;
+  setTheme: (id: string) => void;
   /** Todas las cuentas de la persona, la abierta incluida. */
   groups: AppData[];
   /** Cambia la cuenta abierta. Con `toast` muestra un aviso; con `undoable`, el aviso ofrece Deshacer. */
@@ -100,8 +112,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  * Estado de la app una vez cargados los datos. Lo usan el modo local y el remoto.
  * Tiene todas las cuentas de la persona; cada una se guarda por separado cuando cambia.
  */
-export function ReadyStore({ initial, currentId, backend, children }: { initial: AppData[]; currentId: string; backend: Backend; children: ReactNode }) {
+const THEME_KEY = 'miru:tema';
+
+export function ReadyStore({ initial, currentId: firstId, backend, children }: { initial: AppData[]; currentId: string; backend: Backend; children: ReactNode }) {
   const [all, setAll] = useState<AppData[]>(initial);
+  const [currentId, setCurrentId] = useState(firstId);
+  const [themePref, setThemePref] = useState(() => localStorage.getItem(THEME_KEY));
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const saved = useRef<Map<string, AppData>>(new Map(initial.map((g) => [g.groupId, g])));
@@ -144,6 +160,12 @@ export function ReadyStore({ initial, currentId, backend, children }: { initial:
 
   useEffect(() => { allRef.current = all; }, [all]);
 
+  // Un aviso que dejó la carga anterior (por ejemplo, "Eliminaste «Casa»").
+  useEffect(() => {
+    const aviso = sessionStorage.getItem('miru:aviso');
+    if (aviso) { sessionStorage.removeItem('miru:aviso'); show({ text: aviso }); }
+  }, [show]);
+
   // Cambios hechos por otras personas: se recargan cuando no hay nada propio por guardar.
   useEffect(() => {
     const { reload, subscribe } = backend;
@@ -180,7 +202,17 @@ export function ReadyStore({ initial, currentId, backend, children }: { initial:
   }, [show]);
 
   const data = all.find((g) => g.groupId === currentId) ?? all[0];
-  const update = useCallback<Store['update']>((fn, text, undoable) => updateGroup(currentId, fn, text, undoable), [updateGroup, currentId]);
+  const update = useCallback<Store['update']>((fn, text, undoable) => updateGroup(data.groupId, fn, text, undoable), [updateGroup, data.groupId]);
+  const setCurrent = useCallback((id: string) => {
+    setCurrentId(id);
+    backend.onCurrent?.(id);
+  }, [backend]);
+  const setTheme = useCallback((id: string) => {
+    setThemePref(id);
+    localStorage.setItem(THEME_KEY, id);
+  }, []);
+  // Antes la paleta era de cada cuenta: si la persona nunca eligió una, se usa la de la cuenta abierta.
+  const theme = themePref ?? data.theme;
 
   const undo = useCallback(() => {
     if (!toast?.undo) return;
@@ -196,6 +228,9 @@ export function ReadyStore({ initial, currentId, backend, children }: { initial:
     admin: backend.admin ?? null,
     signOut: backend.signOut ?? (() => update((d) => ({ ...d, session: null }))),
     data,
+    setCurrent,
+    theme,
+    setTheme,
     groups: all,
     update,
     updateGroup,
@@ -203,7 +238,7 @@ export function ReadyStore({ initial, currentId, backend, children }: { initial:
     notify: (text) => show({ text }),
     undo,
     dismissToast: () => setToast(null),
-  }), [data, all, update, updateGroup, toast, show, undo, backend]);
+  }), [data, setCurrent, theme, setTheme, all, update, updateGroup, toast, show, undo, backend]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

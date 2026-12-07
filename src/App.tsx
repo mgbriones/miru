@@ -13,7 +13,6 @@ import { Settings } from './ui/screens/Settings';
 import { AddExpense } from './ui/sheets/AddExpense';
 import { InvitacionesRecibidas } from './ui/Invitaciones';
 import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
-import { GroupSwitcher } from './ui/GroupSwitcher';
 import { useAccounts } from './ui/accounts';
 import { FilterButton, FilterSheet, isDefaultRange, monthRange, type Range } from './ui/Filters';
 
@@ -51,9 +50,9 @@ export interface Nav {
 const ACC_KEY = 'miru:filtro-cuenta';
 
 export default function App() {
-  const { data, toast, undo, dismissToast, grupos } = useStore();
+  const { data, toast, undo, dismissToast, grupos, theme: themeId } = useStore();
   const { accs, byId, multi } = useAccounts();
-  const theme = themeById(data.theme);
+  const theme = themeById(themeId);
   const [today] = useState(() => dayKey(new Date()));
   const [screen, setScreen] = useState<Screen>(screenFromHash);
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -94,7 +93,7 @@ export default function App() {
     openDetail: (groupId, id) => setSheet({ kind: 'detail', groupId, id }),
   };
   const activeCount = data.members.filter((m) => m.status === 'active').length;
-  // Inicio, Gastos y Saldos muestran todas las cuentas; Presupuesto y Ajustes, la cuenta abierta.
+  // Inicio, Gastos y Saldos muestran todas las cuentas; Presupuesto, la cuenta abierta.
   const allAccounts = screen === 'inicio' || screen === 'gastos' || screen === 'saldos';
   const filtered = acc !== 'all' ? byId.get(acc) : undefined;
   const scopeLabel = filtered
@@ -107,17 +106,10 @@ export default function App() {
   return (
     <div className="app">
       <nav className="side" aria-label="Secciones">
-        {grupos ? (
-          <GroupSwitcher className="brand brand-btn">
-            <span className="brand-mark"><Icon name="logo" /></span>
-            <span><strong>{data.groupName} ▾</strong><span>{activeCount} personas · cambiar o invitar</span></span>
-          </GroupSwitcher>
-        ) : (
-          <div className="brand">
-            <span className="brand-mark"><Icon name="logo" /></span>
-            <span><strong>{data.groupName}</strong><span>{activeCount} personas</span></span>
-          </div>
-        )}
+        <div className="brand">
+          <span className="brand-mark"><Icon name="logo" /></span>
+          <span><strong>Miru</strong><span>{multi ? `${accs.length} cuentas` : `${data.groupName} · ${activeCount} personas`}</span></span>
+        </div>
         {TABS.map((t) => (
           <button key={t.id} className="nav-btn" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
             <Icon name={t.icon} />{t.name}
@@ -133,13 +125,8 @@ export default function App() {
         <div className="page">
           <header className="topbar">
             <div>
-              {allAccounts ? (
-                <div className="kicker">{scopeLabel}</div>
-              ) : grupos ? (
-                <GroupSwitcher className="kicker kicker-btn">{data.groupName} ▾</GroupSwitcher>
-              ) : (
-                <div className="kicker">{data.groupName}</div>
-              )}
+              {/* La cuenta abierta (la de Presupuesto) se cambia solo en Ajustes. */}
+              <div className="kicker">{allAccounts ? scopeLabel : screen === 'ajustes' ? (data.session?.name ?? '') : data.groupName}</div>
               <h1>{TITLES[screen]}</h1>
             </div>
             <div className="topbar-actions">

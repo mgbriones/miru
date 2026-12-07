@@ -10,7 +10,7 @@ function ok<T>(r: { data: T; error: { message: string } | null }): T {
 }
 
 export interface Usuario { id: string; name: string; email: string }
-export interface GrupoResumen { id: string; name: string }
+export interface GrupoResumen { id: string; name: string; createdBy: string }
 
 export async function miPerfil(sb: SupabaseClient, id: string): Promise<Usuario> {
   const row = ok(await sb.from('profiles').select('id, name, email').eq('id', id).single());
@@ -19,7 +19,13 @@ export async function miPerfil(sb: SupabaseClient, id: string): Promise<Usuario>
 
 /** Los grupos donde la persona es integrante (RLS ya filtra el resto). */
 export async function misGrupos(sb: SupabaseClient): Promise<GrupoResumen[]> {
-  return ok(await sb.from('groups').select('id, name').order('created_at')) as GrupoResumen[];
+  const rows = ok(await sb.from('groups').select('id, name, created_by').order('created_at')) as { id: string; name: string; created_by: string }[];
+  return rows.map((r) => ({ id: r.id, name: r.name, createdBy: r.created_by }));
+}
+
+/** Elimina la cuenta con todos sus gastos, pagos e integrantes. El servidor exige que la haya creado quien llama. */
+export async function eliminarGrupo(sb: SupabaseClient, id: string): Promise<void> {
+  ok(await sb.rpc('delete_group', { target_group: id }));
 }
 
 export async function crearGrupo(sb: SupabaseClient, nombre: string): Promise<string> {

@@ -75,14 +75,14 @@ export function BuscarEInvitar({ groupId, notify }: { groupId: string; notify: (
       <form style={{ display: 'flex', gap: 8 }} onSubmit={buscar} noValidate>
         <label className="sr-only" htmlFor="buscar-correo">Correo de la persona</label>
         <input id="buscar-correo" className="input" style={{ height: 44 }} type="email" inputMode="email" autoComplete="off"
-          value={email} onChange={(e) => { setEmail(e.target.value); setResultado(null); setError(''); }} placeholder="Correo de su cuenta en Miru" />
+          value={email} onChange={(e) => { setEmail(e.target.value); setResultado(null); setError(''); }} placeholder="Su correo en Miru" />
         <button className="btn primary" type="submit" disabled={busy || !email.trim()}>Buscar</button>
       </form>
-      <p style={{ fontSize: 12, color: 'var(--faint)', marginTop: -4 }}>La persona debe tener cuenta en Miru. Le llegará una invitación para unirse.</p>
+      <p style={{ fontSize: 12, color: 'var(--faint)', marginTop: -4 }}>La persona debe tener usuario en Miru. Le llegará una invitación para unirse a esta cuenta.</p>
 
       {resultado === 'nadie' && (
         <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>
-          No hay ninguna cuenta de Miru con ese correo. Pídele que se registre y vuelve a buscarla.
+          No hay ningún usuario de Miru con ese correo. Pídele que se registre y vuelve a buscarla.
         </div>
       )}
       {resultado && resultado !== 'nadie' && (

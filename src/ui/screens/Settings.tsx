@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { clp, purgeMember, removalImpact, type Category, type IconKey, type Member } from '../../core';
 import { initialData, newId } from '../../data/appData';
 import { useStore } from '../../data/store';
@@ -9,21 +9,145 @@ import { exportSql } from '../../data/db/exportSql';
 import { tableCounts } from '../../data/db/repo';
 import { InvitePanel } from '../Invite';
 import { BuscarEInvitar } from '../Invitaciones';
+import { AccTile, useAccounts } from '../accounts';
 import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
 
+/**
+ * Ajustes en dos partes: lo general (tu perfil, apariencia, administración), que vale para todas
+ * tus cuentas, y lo de una cuenta. "Tus cuentas" elige cuál se configura abajo, y esa misma queda
+ * abierta en Presupuesto. Inicio, Gastos y Saldos siguen mostrando todas.
+ */
 export function Settings() {
-  const { data, update, mode, signOut, notify, admin } = useStore();
+  const { data, mode, signOut, notify, admin, theme, setTheme, groups } = useStore();
   const me = data.members.find((m) => m.id === data.meId);
+  const remoto = mode === 'remote';
+
+  return (
+    <div className="stack">
+      <h2 className="settings-head">General<span>Vale para todas tus cuentas</span></h2>
+      <div className="grid-2">
+        <section className="card pad" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '14px 18px' }} aria-label="Tu perfil">
+          <Avatar member={me} size="lg" />
+          <span className="row-main" style={{ minWidth: 160 }}>
+            <strong style={{ fontSize: 16 }}>{data.session?.name}</strong>
+            <span>{data.session?.email}</span>
+          </span>
+          <button className="btn danger" onClick={signOut}>Cerrar sesión</button>
+        </section>
+
+        <section className="card" aria-label="Apariencia">
+          <div className="card-title">Apariencia</div>
+          <div className="card-sub">Paleta de colores de la app en este dispositivo</div>
+          <div className="themes">
+            {THEMES.map((t) => (
+              <button key={t.id} className="theme-btn" style={{ borderColor: theme === t.id ? t.primary : undefined }} aria-pressed={theme === t.id} aria-label={`Paleta ${t.name}`} onClick={() => setTheme(t.id)}>
+                <span className="swatch" style={{ background: t.bg }}>
+                  <span style={{ width: 22, height: 22, borderRadius: 11, background: t.primary }} />
+                  <span style={{ width: 12, height: 12, borderRadius: 6, background: t.accent }} />
+                </span>
+                {t.name}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {admin && <AdminCard crearCuenta={admin.crearCuenta} cuentas={groups.map((g) => ({ id: g.groupId, name: g.groupName }))} notify={notify} />}
+        {!remoto && <DatabaseCard />}
+      </div>
+
+      <h2 className="settings-head">Cuentas<span>Elige cuál configurar</span></h2>
+      <AccountsCard />
+      <AccountSettings key={data.groupId} />
+    </div>
+  );
+}
+
+/** Lista de cuentas: tocar una la deja abierta para configurarla. También crear otra o unirse a una. */
+function AccountsCard() {
+  const { data, setCurrent, grupos, notify } = useStore();
+  const { accs } = useAccounts();
+  const [form, setForm] = useState<'nueva' | 'unirse' | null>(null);
+  const [texto, setTexto] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const mias = new Map((grupos?.lista ?? []).map((g) => [g.id, g.mia]));
+
+  const enviar = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (!grupos || !texto.trim()) return;
+    setBusy(true);
+    setError('');
+    // Al unirse se acepta el enlace completo o solo el código.
+    const fallo = form === 'nueva' ? await grupos.nuevo(texto.trim()) : await grupos.unirse(texto.trim().split('/').pop() ?? '');
+    setBusy(false);
+    if (fallo) setError(fallo);
+  };
+
+  return (
+    <section className="card" style={{ paddingBottom: 16 }} aria-label="Tus cuentas">
+      <div className="card-title">Tus cuentas</div>
+      <div className="card-sub">{accs.length > 1 ? 'La que elijas se configura abajo y es la que ves en Presupuesto' : 'Lo de abajo se aplica a esta cuenta'}</div>
+      <div role="radiogroup" aria-label="Cuenta a configurar">
+        {accs.map((a) => {
+          const on = a.g.groupId === data.groupId;
+          const n = a.g.members.filter((m) => m.status === 'active').length;
+          return (
+            <button
+              key={a.g.groupId} type="button" role="radio" aria-checked={on}
+              className={'row click acc-choice' + (on ? ' on' : '')}
+              onClick={() => { if (!on) { setCurrent(a.g.groupId); notify(`Configurando ${a.g.groupName}`); } }}
+            >
+              <AccTile acc={a} />
+              <span className="row-main">
+                <strong>{a.g.groupName}</strong>
+                <span>{n} {n === 1 ? 'persona' : 'personas'}{mias.get(a.g.groupId) ? ' · la creaste tú' : ''}</span>
+              </span>
+              <span className="radio" aria-hidden="true">{on && <Icon name="check" size={14} stroke={3} />}</span>
+            </button>
+          );
+        })}
+      </div>
+      {grupos && (
+        form ? (
+          <form className="stack" style={{ gap: 8, paddingTop: 12 }} onSubmit={enviar}>
+            <label className="field">{form === 'nueva' ? 'Nombre de la cuenta nueva' : 'Enlace o código de invitación'}
+              <input className="input" style={{ height: 44 }} autoFocus value={texto} onChange={(e) => { setTexto(e.target.value); setError(''); }}
+                placeholder={form === 'nueva' ? 'Viaje, pareja, oficina…' : 'Pega el enlace o el código'} />
+            </label>
+            {error && <div className="alert" role="alert">{error}</div>}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn" onClick={() => { setForm(null); setTexto(''); setError(''); }}>Cancelar</button>
+              <button type="submit" className="btn primary block" disabled={busy || !texto.trim()}>
+                {busy ? 'Un momento…' : form === 'nueva' ? 'Crear cuenta' : 'Unirme'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div style={{ display: 'flex', gap: 8, paddingTop: 12, flexWrap: 'wrap' }}>
+            <button className="btn" onClick={() => setForm('nueva')}><Icon name="plus" size={18} />Nueva cuenta</button>
+            <button className="btn" onClick={() => setForm('unirse')}>Unirme con una invitación</button>
+          </div>
+        )
+      )}
+    </section>
+  );
+}
+
+/** Todo lo que es de una cuenta: nombre, integrantes, invitaciones, tipos de gasto, borrar datos o la cuenta. */
+function AccountSettings() {
+  const { data, update, mode, notify, grupos } = useStore();
   const [newName, setNewName] = useState('');
   const [confirm, setConfirm] = useState<{ id: string; step: 'choose' | 'perm' } | null>(null);
   const [editCat, setEditCat] = useState<Category | 'new' | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const remoto = mode === 'remote';
+  const mia = grupos?.lista.find((g) => g.id === data.groupId)?.mia ?? false;
 
   const addMember = () => {
     const name = newName.trim();
     if (!name) return;
     const color = PEOPLE_COLORS[data.members.length % PEOPLE_COLORS.length];
-    update((d) => ({ ...d, members: [...d.members, { id: newId(), name, color, status: 'active' }] }), `${name} se sumó al grupo`, true);
+    update((d) => ({ ...d, members: [...d.members, { id: newId(), name, color, status: 'active' }] }), `${name} se sumó a ${data.groupName}`, true);
     setNewName('');
   };
 
@@ -32,7 +156,7 @@ export function Settings() {
     setConfirm(null);
   };
   const restore = (m: Member) =>
-    update((d) => ({ ...d, members: d.members.map((x) => (x.id === m.id ? { ...x, status: 'active' } : x)) }), `${m.name} volvió al grupo`);
+    update((d) => ({ ...d, members: d.members.map((x) => (x.id === m.id ? { ...x, status: 'active' } : x)) }), `${m.name} volvió a ${data.groupName}`);
   const purge = (m: Member) => {
     update((d) => {
       const r = purgeMember(m.id, d.expenses, d.payments);
@@ -41,24 +165,21 @@ export function Settings() {
     setConfirm(null);
   };
 
-  const logout = signOut;
-  const remoto = mode === 'remote';
-
   return (
-    <div className="stack">
-      <section className="card pad" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '14px 18px' }} aria-label="Tu cuenta">
-        <Avatar member={me} size="lg" />
-        <span className="row-main" style={{ minWidth: 160 }}>
-          <strong style={{ fontSize: 16 }}>{data.session?.name}</strong>
-          <span>{data.session?.email}</span>
-        </span>
-        <button className="btn danger" onClick={logout}>Cerrar sesión</button>
-      </section>
-
+    <>
+      <h3 className="settings-sub">Ajustes de «{data.groupName}»</h3>
       <div className="grid-2">
+        <section className="card" style={{ paddingBottom: 16 }} aria-label="Cuenta">
+          <div className="card-title">Cuenta</div>
+          <label className="field" style={{ padding: '8px 0' }}>Nombre
+            <input className="input" style={{ height: 44 }} value={data.groupName} onChange={(e) => update((d) => ({ ...d, groupName: e.target.value }))} />
+          </label>
+          <div className="row" style={{ justifyContent: 'space-between' }}><span style={{ color: 'var(--muted)' }}>Moneda</span><strong>Peso chileno (CLP)</strong></div>
+        </section>
+
         <section className="card" style={{ paddingBottom: 16 }} aria-label="Integrantes">
           <div className="card-title">Integrantes</div>
-          <div className="card-sub">Quienes participan en los gastos del grupo</div>
+          <div className="card-sub">Quienes participan en los gastos de esta cuenta</div>
           {data.members.map((m) => {
             const impact = removalImpact(m.id, data.expenses, data.payments);
             const isMe = m.id === data.meId;
@@ -103,7 +224,7 @@ export function Settings() {
             );
           })}
           {remoto ? (
-            // Con cuentas: solo se suma a quien ya tiene cuenta en Miru, por invitación.
+            // Con usuarios: solo se suma a quien ya tiene usuario en Miru, por invitación.
             <BuscarEInvitar groupId={data.groupId} notify={notify} />
           ) : (
             <form style={{ display: 'flex', gap: 8, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); addMember(); }}>
@@ -114,8 +235,7 @@ export function Settings() {
           )}
         </section>
 
-        {remoto && <InviteCard groupId={data.groupId} userId={data.profileId} notify={notify} />}
-        {admin && <AdminCard crearCuenta={admin.crearCuenta} groupName={data.groupName} notify={notify} />}
+        {remoto && <InviteCard groupId={data.groupId} groupName={data.groupName} userId={data.profileId} notify={notify} />}
 
         <section className="card" style={{ paddingBottom: 16 }} aria-label="Tipos de gasto">
           <div className="card-title">Tipos de gasto</div>
@@ -133,37 +253,18 @@ export function Settings() {
           <button className="btn block" style={{ marginTop: 8 }} onClick={() => setEditCat('new')}><Icon name="plus" size={18} />Nuevo tipo de gasto</button>
         </section>
 
-        <section className="card" aria-label="Apariencia">
-          <div className="card-title">Apariencia</div>
-          <div className="card-sub">Paleta de colores de la app</div>
-          <div className="themes">
-            {THEMES.map((t) => (
-              <button key={t.id} className="theme-btn" style={{ borderColor: data.theme === t.id ? t.primary : undefined }} aria-pressed={data.theme === t.id} aria-label={`Paleta ${t.name}`} onClick={() => update((d) => ({ ...d, theme: t.id }))}>
-                <span className="swatch" style={{ background: t.bg }}>
-                  <span style={{ width: 22, height: 22, borderRadius: 11, background: t.primary }} />
-                  <span style={{ width: 12, height: 12, borderRadius: 6, background: t.accent }} />
-                </span>
-                {t.name}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="card" style={{ paddingBottom: 16 }} aria-label="Grupo">
-          <div className="card-title">Grupo</div>
-          <label className="field" style={{ padding: '8px 0' }}>Nombre
-            <input className="input" style={{ height: 44 }} value={data.groupName} onChange={(e) => update((d) => ({ ...d, groupName: e.target.value }))} />
-          </label>
-          <div className="row" style={{ justifyContent: 'space-between' }}><span style={{ color: 'var(--muted)' }}>Moneda</span><strong>Peso chileno (CLP)</strong></div>
+        <section className="card danger-zone" style={{ paddingBottom: 16 }} aria-label="Borrar">
+          <div className="card-title">Borrar</div>
+          <div className="card-sub">Afecta a todas las personas de «{data.groupName}»</div>
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <span style={{ color: 'var(--muted)' }}>Datos</span>
+            <span className="row-main"><strong>{data.sample ? 'Datos de ejemplo' : 'Gastos y pagos'}</strong><span>La cuenta y su gente se mantienen</span></span>
             {!confirmReset ? (
               <button className="btn sm danger" onClick={() => setConfirmReset(true)}>{data.sample ? 'Borrar datos de ejemplo' : 'Borrar todos los gastos'}</button>
             ) : (
               <span style={{ display: 'flex', gap: 8 }}>
                 <button className="btn sm" onClick={() => setConfirmReset(false)}>Cancelar</button>
                 <button className="btn sm danger-fill" onClick={() => {
-                  update((d) => ({ ...d, expenses: [], payments: [], sample: false, members: d.members.filter((m) => m.id === d.meId) }), 'Listo, el grupo quedó vacío', true);
+                  update((d) => ({ ...d, expenses: [], payments: [], sample: false, members: d.members.filter((m) => m.id === d.meId) }), 'Listo, la cuenta quedó vacía', true);
                   setConfirmReset(false);
                 }}>Sí, borrar</button>
               </span>
@@ -174,12 +275,64 @@ export function Settings() {
               Cargar datos de ejemplo
             </button>
           )}
+          {grupos && <DeleteAccount mia={mia} eliminar={grupos.eliminar} />}
         </section>
       </div>
 
-      {!remoto && <DatabaseCard />}
-
       {editCat && <CategoryEditor cat={editCat === 'new' ? null : editCat} onClose={() => setEditCat(null)} />}
+    </>
+  );
+}
+
+const cuantos = (n: number, cosa: string) => (n === 0 ? `0 ${cosa}s` : n === 1 ? `1 ${cosa}` : `${n} ${cosa}s`);
+
+/**
+ * Eliminar la cuenta abierta con todo lo que tiene. Solo quien la creó; para confirmar hay que
+ * escribir su nombre, porque borra el historial de todas las personas y no se puede deshacer.
+ */
+function DeleteAccount({ mia, eliminar }: { mia: boolean; eliminar: (id: string) => Promise<string | void> }) {
+  const { data } = useStore();
+  const [open, setOpen] = useState(false);
+  const [nombre, setNombre] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const otros = data.members.filter((m) => m.id !== data.meId && m.status === 'active').length;
+  const coincide = nombre.trim().toLowerCase() === data.groupName.trim().toLowerCase();
+
+  const borrar = async () => {
+    setBusy(true);
+    setError('');
+    const fallo = await eliminar(data.groupId);
+    // Si salió bien, la app vuelve a cargar sin esta cuenta y este panel desaparece.
+    if (fallo) { setBusy(false); setError(fallo); }
+  };
+
+  return (
+    <div style={{ borderTop: '1px solid var(--line-2)', paddingTop: 12, marginTop: 8 }}>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', borderTop: 0, paddingTop: 0 }}>
+        <span className="row-main">
+          <strong>Eliminar la cuenta</strong>
+          <span>{mia ? 'Borra la cuenta completa para todos' : 'Solo quien creó la cuenta puede eliminarla'}</span>
+        </span>
+        {mia && !open && <button className="btn sm danger" onClick={() => setOpen(true)}><Icon name="trash" size={16} />Eliminar cuenta</button>}
+      </div>
+      {open && (
+        <div className="stack" style={{ gap: 10, marginTop: 10, padding: 14, borderRadius: 16, background: 'var(--bad-bg)' }}>
+          <strong>¿Eliminar «{data.groupName}» para siempre?</strong>
+          <p style={{ fontSize: 14, color: '#4a4d53' }}>
+            Se borran {cuantos(data.expenses.length, 'gasto')}, {cuantos(data.payments.length, 'pago')}, sus tipos de gasto y presupuestos.
+            {otros > 0 && <> {otros === 1 ? 'La otra persona deja' : `Las otras ${otros} personas dejan`} de verla.</>} Esto no se puede deshacer.
+          </p>
+          <label className="field">Para confirmar, escribe el nombre de la cuenta
+            <input className="input" style={{ height: 44, background: '#fff' }} autoComplete="off" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={data.groupName} />
+          </label>
+          {error && <div className="alert" role="alert">{error}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn" disabled={busy} onClick={() => { setOpen(false); setNombre(''); setError(''); }}>Cancelar</button>
+            <button className="btn danger-fill block" disabled={!coincide || busy} onClick={() => void borrar()}>{busy ? 'Eliminando…' : 'Sí, eliminar la cuenta'}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -306,12 +459,12 @@ function DatabaseCard() {
   );
 }
 
-/** Invitar a otra persona al grupo, justo debajo de los integrantes. */
-function InviteCard({ groupId, userId, notify }: { groupId: string; userId: string; notify: (text: string) => void }) {
+/** Invitar a otra persona a la cuenta con un enlace. */
+function InviteCard({ groupId, groupName, userId, notify }: { groupId: string; groupName: string; userId: string; notify: (text: string) => void }) {
   return (
-    <section className="card" style={{ paddingBottom: 16 }} aria-label="Invitar">
-      <div className="card-title">Invitar al grupo</div>
-      <div className="card-sub">Quien abra el enlace crea su cuenta y entra a este grupo. Vale 14 días.</div>
+    <section className="card" style={{ paddingBottom: 16 }} aria-label="Invitar con enlace">
+      <div className="card-title">Invitar con enlace</div>
+      <div className="card-sub">Quien abra el enlace crea su usuario y entra a «{groupName}». Vale 14 días.</div>
       <div style={{ paddingTop: 8 }}><InvitePanel groupId={groupId} userId={userId} notify={notify} /></div>
     </section>
   );
@@ -320,17 +473,17 @@ function InviteCard({ groupId, userId, notify }: { groupId: string; userId: stri
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
- * Solo para administradores: crea la cuenta de otra persona. La persona recibe un correo para elegir
- * su contraseña (nadie más la conoce) y, si se marca, recibe en su sesión una invitación a este grupo.
+ * Solo para administradores: crea el usuario de otra persona. Le llega un correo para elegir su
+ * contraseña (nadie más la conoce) y, si se elige una cuenta, recibe en su sesión la invitación a ella.
  */
-function AdminCard({ crearCuenta, groupName, notify }: {
-  crearCuenta: (p: { name: string; email: string; invitarAlGrupo: boolean }) => Promise<string | void>;
-  groupName: string;
+function AdminCard({ crearCuenta, cuentas, notify }: {
+  crearCuenta: (p: { name: string; email: string; groupId?: string }) => Promise<string | void>;
+  cuentas: { id: string; name: string }[];
   notify: (text: string) => void;
 }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [sumar, setSumar] = useState(true);
+  const [invitarA, setInvitarA] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -339,7 +492,7 @@ function AdminCard({ crearCuenta, groupName, notify }: {
     if (!EMAIL_OK.test(email.trim())) return setError('Revisa el correo, parece incompleto.');
     setBusy(true);
     setError('');
-    const fallo = await crearCuenta({ name: name.trim(), email: email.trim(), invitarAlGrupo: sumar });
+    const fallo = await crearCuenta({ name: name.trim(), email: email.trim(), groupId: invitarA || undefined });
     setBusy(false);
     if (fallo) return setError(fallo);
     notify(`Listo: le enviamos un correo a ${email.trim()} para que cree su contraseña`);
@@ -353,7 +506,7 @@ function AdminCard({ crearCuenta, groupName, notify }: {
         Administración
         <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 10, background: 'var(--info-bg)', color: 'var(--info-ink)' }}>Admin</span>
       </div>
-      <div className="card-sub">Crea la cuenta de otra persona. Le llega un correo para elegir su contraseña.</div>
+      <div className="card-sub">Crea el usuario de otra persona. Le llega un correo para elegir su contraseña.</div>
       <form className="stack" style={{ gap: 10, paddingTop: 8 }} onSubmit={(e) => { e.preventDefault(); void enviar(); }} noValidate>
         <label className="field">Nombre
           <input className="input" style={{ height: 44 }} autoComplete="off" value={name} onChange={(e) => { setName(e.target.value); setError(''); }} placeholder="Como aparecerá en los gastos" />
@@ -361,12 +514,14 @@ function AdminCard({ crearCuenta, groupName, notify }: {
         <label className="field">Correo
           <input className="input" style={{ height: 44 }} type="email" inputMode="email" autoComplete="off" value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }} placeholder="nombre@correo.cl" />
         </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
-          <input type="checkbox" checked={sumar} onChange={(e) => setSumar(e.target.checked)} style={{ width: 18, height: 18 }} />
-          Invitarla también a «{groupName}»
+        <label className="field">Invitarla también a
+          <select className="input" style={{ height: 44 }} value={invitarA} onChange={(e) => setInvitarA(e.target.value)}>
+            <option value="">Ninguna cuenta</option>
+            {cuentas.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
         </label>
         {error && <div className="alert" role="alert">{error}</div>}
-        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Creando…' : 'Crear cuenta y enviar correo'}</button>
+        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Creando…' : 'Crear usuario y enviar correo'}</button>
       </form>
     </section>
   );

@@ -221,10 +221,6 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .boot { min-height: 100vh; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); font-weight: 600; }
 
 /* Nombre del grupo como botón (abre "Tus grupos") */
-.brand-btn, .kicker-btn { background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 12px; }
-.brand-btn { width: 100%; }
-.brand-btn:hover, .kicker-btn:hover { background: rgba(22, 23, 27, 0.05); }
-.kicker-btn { padding: 2px 6px; margin-left: -6px; }
 
 /* ---------- Varias cuentas ---------- */
 .no-bar { scrollbar-width: none; -ms-overflow-style: none; }
@@ -260,3 +256,12 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .settle-row:first-of-type { border-top: 0; }
 .settle-parts { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-left: 50px; font-size: 12px; font-weight: 700; color: #4a4d53; }
 .settle-btn { margin-left: 50px; align-self: flex-start; }
+
+/* Ajustes: generales y por cuenta */
+.settings-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 10px 2px -4px; font-size: 13px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.settings-head span { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
+.settings-head:first-child { margin-top: 0; }
+.settings-sub { margin: 6px 2px -4px; font-size: 17px; font-weight: 800; }
+.acc-choice .radio { width: 22px; height: 22px; border-radius: 11px; border: 2px solid var(--line); display: grid; place-items: center; flex-shrink: 0; color: #fff; }
+.acc-choice.on .radio { background: var(--primary); border-color: var(--primary); }
+.acc-choice.on strong { color: var(--primary); }
