@@ -9,7 +9,7 @@ import { exportSql } from '../../data/db/exportSql';
 import { tableCounts } from '../../data/db/repo';
 import { InvitePanel } from '../Invite';
 import { BuscarEInvitar } from '../Invitaciones';
-import { AccTile, useAccounts } from '../accounts';
+import { useAccounts } from '../accounts';
 import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
 
 /**
@@ -55,23 +55,27 @@ export function Settings() {
         {!remoto && <DatabaseCard />}
       </div>
 
-      <h2 className="settings-head">Cuentas<span>Elige cuál configurar</span></h2>
-      <AccountsCard />
-      <AccountSettings key={data.groupId} />
+      <AccountsSection />
     </div>
   );
 }
 
-/** Lista de cuentas: tocar una la deja abierta para configurarla. También crear otra o unirse a una. */
-function AccountsCard() {
-  const { data, setCurrent, grupos, notify } = useStore();
-  const { accs } = useAccounts();
+/**
+ * Las cuentas como pestañas pegadas a un panel: la pestaña elegida y todo lo que hay dentro del
+ * panel comparten color, así se ve que esos ajustes son de esa cuenta y de ninguna otra.
+ */
+function AccountsSection() {
+  const { data, setCurrent, grupos } = useStore();
+  const { accs, byId } = useAccounts();
   const [form, setForm] = useState<'nueva' | 'unirse' | null>(null);
   const [texto, setTexto] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const mias = new Map((grupos?.lista ?? []).map((g) => [g.id, g.mia]));
+  const actual = byId.get(data.groupId);
+  const mia = grupos?.lista.find((g) => g.id === data.groupId)?.mia ?? false;
+  const n = data.members.filter((m) => m.status === 'active').length;
 
+  const cerrar = () => { setForm(null); setTexto(''); setError(''); };
   const enviar = async (ev: FormEvent) => {
     ev.preventDefault();
     if (!grupos || !texto.trim()) return;
@@ -84,51 +88,56 @@ function AccountsCard() {
   };
 
   return (
-    <section className="card" style={{ paddingBottom: 16 }} aria-label="Tus cuentas">
-      <div className="card-title">Tus cuentas</div>
-      <div className="card-sub">{accs.length > 1 ? 'La que elijas se configura abajo y es la que ves en Presupuesto' : 'Lo de abajo se aplica a esta cuenta'}</div>
-      <div role="radiogroup" aria-label="Cuenta a configurar">
-        {accs.map((a) => {
-          const on = a.g.groupId === data.groupId;
-          const n = a.g.members.filter((m) => m.status === 'active').length;
-          return (
-            <button
-              key={a.g.groupId} type="button" role="radio" aria-checked={on}
-              className={'row click acc-choice' + (on ? ' on' : '')}
-              onClick={() => { if (!on) { setCurrent(a.g.groupId); notify(`Configurando ${a.g.groupName}`); } }}
-            >
-              <AccTile acc={a} />
-              <span className="row-main">
-                <strong>{a.g.groupName}</strong>
-                <span>{n} {n === 1 ? 'persona' : 'personas'}{mias.get(a.g.groupId) ? ' · la creaste tú' : ''}</span>
-              </span>
-              <span className="radio" aria-hidden="true">{on && <Icon name="check" size={14} stroke={3} />}</span>
-            </button>
-          );
-        })}
+    <section className="stack" style={{ gap: 10 }} aria-label="Cuentas">
+      <div className="settings-head-row">
+        <h2 className="settings-head">Cuentas<span>{accs.length > 1 ? 'Elige una pestaña para configurarla' : 'Los ajustes de tu cuenta'}</span></h2>
+        {grupos && !form && (
+          <span style={{ display: 'flex', gap: 6 }}>
+            <button className="btn sm" onClick={() => setForm('nueva')}><Icon name="plus" size={16} />Nueva</button>
+            <button className="btn sm" onClick={() => setForm('unirse')}>Unirme</button>
+          </span>
+        )}
       </div>
-      {grupos && (
-        form ? (
-          <form className="stack" style={{ gap: 8, paddingTop: 12 }} onSubmit={enviar}>
-            <label className="field">{form === 'nueva' ? 'Nombre de la cuenta nueva' : 'Enlace o código de invitación'}
-              <input className="input" style={{ height: 44 }} autoFocus value={texto} onChange={(e) => { setTexto(e.target.value); setError(''); }}
-                placeholder={form === 'nueva' ? 'Viaje, pareja, oficina…' : 'Pega el enlace o el código'} />
-            </label>
-            {error && <div className="alert" role="alert">{error}</div>}
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn" onClick={() => { setForm(null); setTexto(''); setError(''); }}>Cancelar</button>
-              <button type="submit" className="btn primary block" disabled={busy || !texto.trim()}>
-                {busy ? 'Un momento…' : form === 'nueva' ? 'Crear cuenta' : 'Unirme'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div style={{ display: 'flex', gap: 8, paddingTop: 12, flexWrap: 'wrap' }}>
-            <button className="btn" onClick={() => setForm('nueva')}><Icon name="plus" size={18} />Nueva cuenta</button>
-            <button className="btn" onClick={() => setForm('unirse')}>Unirme con una invitación</button>
+
+      {form && (
+        <form className="card pad stack" style={{ gap: 8 }} onSubmit={enviar}>
+          <label className="field">{form === 'nueva' ? 'Nombre de la cuenta nueva' : 'Enlace o código de invitación'}
+            <input className="input" style={{ height: 44 }} autoFocus value={texto} onChange={(e) => { setTexto(e.target.value); setError(''); }}
+              placeholder={form === 'nueva' ? 'Viaje, pareja, oficina…' : 'Pega el enlace o el código'} />
+          </label>
+          {error && <div className="alert" role="alert">{error}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn" onClick={cerrar}>Cancelar</button>
+            <button type="submit" className="btn primary block" disabled={busy || !texto.trim()}>
+              {busy ? 'Un momento…' : form === 'nueva' ? 'Crear cuenta' : 'Unirme'}
+            </button>
           </div>
-        )
+        </form>
       )}
+
+      <div style={{ ['--acc' as string]: actual?.color, ['--acc-tint' as string]: actual?.tint }}>
+        <div className="acc-tabs no-bar" role="tablist" aria-label="Cuenta a configurar">
+          {accs.map((a) => {
+            const on = a.g.groupId === data.groupId;
+            return (
+              <button key={a.g.groupId} type="button" role="tab" aria-selected={on} aria-controls="acc-panel"
+                className="acc-tab" style={{ ['--c' as string]: a.color }} onClick={() => !on && setCurrent(a.g.groupId)}>
+                <span className="dot" aria-hidden="true" />{a.g.groupName}
+              </button>
+            );
+          })}
+        </div>
+        <div id="acc-panel" role="tabpanel" className="acc-panel">
+          <div className="acc-panel-head">
+            <span className="icon-tile" style={{ background: '#fff', color: actual?.color, width: 46, height: 46 }}><Icon name="arriendo" /></span>
+            <span className="row-main">
+              <strong>{data.groupName}</strong>
+              <span>{n} {n === 1 ? 'persona' : 'personas'}{mia ? ' · la creaste tú' : ''} · lo de aquí aplica solo a esta cuenta</span>
+            </span>
+          </div>
+          <AccountSettings key={data.groupId} />
+        </div>
+      </div>
     </section>
   );
 }
@@ -167,7 +176,6 @@ function AccountSettings() {
 
   return (
     <>
-      <h3 className="settings-sub">Ajustes de «{data.groupName}»</h3>
       <div className="grid-2">
         <section className="card" style={{ paddingBottom: 16 }} aria-label="Cuenta">
           <div className="card-title">Cuenta</div>
