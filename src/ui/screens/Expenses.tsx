@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { clp, longDay, pairwise, netWith, shareOf, type Expense, type Payment } from '../../core';
+import { clp, longDay, shareOf, type Expense, type Payment } from '../../core';
 import type { Nav } from '../../App';
 import type { AppData } from '../../data/appData';
 import { useStore } from '../../data/store';
 import { AccTag, inScope, namesFor, useAccounts, type Acc } from '../accounts';
 import { CatTile } from '../common';
 import { Icon } from '../Icon';
+import { rangeLabel } from '../Filters';
 
 /** Una fila de gasto con lo que significa para ti. Con `acc`, muestra la etiqueta de su cuenta. */
 export function ExpenseRow({ expense: e, g, acc, onOpen }: { expense: Expense; g: AppData; acc?: Acc; onOpen: () => void }) {
@@ -53,9 +54,7 @@ function PaymentRow({ payment: p, g, acc, onDelete }: { payment: Payment; g: App
 
 type Item = { kind: 'e'; v: Expense; a: Acc } | { kind: 'p'; v: Payment; a: Acc };
 
-const fmtDay = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
-
-/** Movimientos de todas las cuentas (o de la filtrada) en el rango de fechas elegido. */
+/** Movimientos de todas las cuentas (o de la filtrada) en el rango de fechas elegido. El resumen del rango está en Saldos. */
 export function Expenses({ nav }: { nav: Nav }) {
   const { updateGroup } = useStore();
   const { accs, multi } = useAccounts();
@@ -76,47 +75,15 @@ export function Expenses({ nav }: { nav: Nav }) {
     else days.push({ day: it.v.date, items: [it] });
   }
 
-  // Resumen del rango: solo los movimientos de esas fechas, no el acumulado.
-  let spent = 0;
-  let mine = 0;
-  let owed = 0;
-  let owe = 0;
-  const byAcc: { a: Acc; v: number }[] = [];
-  for (const a of scope) {
-    const es = a.g.expenses.filter((e) => inRange(e.date));
-    const ps = a.g.payments.filter((p) => inRange(p.date));
-    const s = es.reduce((t, e) => t + e.amount, 0);
-    spent += s;
-    mine += es.reduce((t, e) => t + shareOf(e.shares, a.g.meId), 0);
-    if (s) byAcc.push({ a, v: s });
-    const owes = pairwise(null, es, ps);
-    for (const m of a.g.members) {
-      if (m.id === a.g.meId) continue;
-      const v = Math.round(netWith(owes, a.g.meId, m.id));
-      if (v > 0) owed += v; else owe -= v;
-    }
-  }
-  const title = from === to ? `Resumen del ${fmtDay(from)}` : `Resumen del ${fmtDay(from)} al ${fmtDay(to)}`;
-
   const deletePayment = (a: Acc, p: Payment) =>
     updateGroup(a.g.groupId, (d) => ({ ...d, payments: d.payments.filter((x) => x.id !== p.id) }), 'Pago borrado', true);
 
   return (
     <>
-      <section className="card range-summary" aria-label="Resumen del rango">
-        <div className="range-head"><strong>{title}</strong><span>{items.length} {items.length === 1 ? 'movimiento' : 'movimientos'}</span></div>
-        <div className="range-tiles">
-          <div><span>Gastado</span><strong>{clp(spent)}</strong></div>
-          <div><span>Tu parte</span><strong>{clp(mine)}</strong></div>
-          <div className="good"><span>Te deben</span><strong>{clp(owed)}</strong></div>
-          <div className="bad"><span>Debes</span><strong>{clp(owe)}</strong></div>
-        </div>
-        {multi && byAcc.length > 0 && (
-          <div className="chips no-bar">
-            {byAcc.map(({ a, v }) => <span key={a.g.groupId} className="acc-tag lg" style={{ background: a.tint, color: a.color }}>{a.g.groupName} {clp(v)}</span>)}
-          </div>
-        )}
-      </section>
+      <div className="list-head">
+        <strong>{rangeLabel(nav.range)}</strong>
+        <span>{items.length} {items.length === 1 ? 'movimiento' : 'movimientos'}</span>
+      </div>
 
       <div style={{ position: 'relative' }}>
         <label className="sr-only" htmlFor="q">Buscar gastos</label>
@@ -137,7 +104,6 @@ export function Expenses({ nav }: { nav: Nav }) {
       {!days.length && (
         <div className="card empty">
           {q ? 'Ningún gasto coincide con la búsqueda.' : 'No hay movimientos en estas fechas.'}
-          {!q && <button className="btn primary" onClick={nav.openAdd}><Icon name="plus" size={18} />Agregar gasto</button>}
         </div>
       )}
     </>

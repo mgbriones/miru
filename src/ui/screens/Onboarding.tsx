@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Icon } from '../Icon';
+import { BrandMark } from '../BrandMark';
 
 /** Marco de las pantallas de una sola tarjeta (después de entrar, antes de tener un grupo). */
 function Marco({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
@@ -8,7 +8,7 @@ function Marco({ title, sub, children }: { title: string; sub: string; children:
       <main className="auth-main" style={{ flex: 1 }}>
         <div className="auth-form">
           <div className="brand" style={{ padding: 0 }}>
-            <span className="brand-mark" style={{ width: 40, height: 40 }}><Icon name="logo" size={22} /></span>
+            <BrandMark size={40} />
             <strong style={{ fontSize: 17 }}>Miru</strong>
           </div>
           <div className="stack" style={{ gap: 6 }}>

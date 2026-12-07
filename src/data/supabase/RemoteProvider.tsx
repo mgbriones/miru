@@ -6,10 +6,11 @@ import { InvitacionesRecibidas } from '../../ui/Invitaciones';
 import type { AppData } from '../appData';
 import { ReadyStore, type Backend } from '../store';
 import { sb } from './client';
-import { aceptarInvitacion, crearCuenta, crearGrupo, esAdmin, loadData, misGrupos, miPerfil, saveChanges, suscribir, type GrupoResumen, type Usuario } from './repo';
+import { aceptarInvitacion, cambiarPersonaje, crearCuenta, crearGrupo, eliminarGrupo, esAdmin, loadData, misGrupos, miPerfil, saveChanges, suscribir, type GrupoResumen, type Usuario } from './repo';
 
 const INVITE_KEY = 'miru:invitacion';
 const GROUP_KEY = 'miru:grupo';
+const AVISO_KEY = 'miru:aviso';
 
 /** Traduce los errores más comunes de Supabase Auth. */
 function traducir(msg: string): string {
@@ -17,6 +18,9 @@ function traducir(msg: string): string {
   if (/email not confirmed/i.test(msg)) return 'Falta confirmar tu correo. Revisa tu bandeja de entrada.';
   if (/rate limit|too many/i.test(msg)) return 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
   if (/password should be at least/i.test(msg)) return 'La contraseña es muy corta.';
+  if (/already (been )?registered|already exists/i.test(msg)) return 'Ese correo ya lo usa otro usuario de Miru.';
+  if (/should be different/i.test(msg)) return 'La clave nueva debe ser distinta de la actual.';
+  if (/invalid.*email|unable to validate email/i.test(msg)) return 'Revisa el correo, parece incompleto.';
   return msg;
 }
 
@@ -131,14 +135,43 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
         return Promise.all(gs.map((g) => loadData(sb(), g.id, user)));
       },
       subscribe: (alCambiar) => suscribir(sb(), currentId, alCambiar),
+      onCurrent: (id) => localStorage.setItem(GROUP_KEY, id),
+      perfil: {
+        cambiarPersonaje: async (avatar) => {
+          try { await cambiarPersonaje(sb(), user.id, avatar); } catch (e) { return e instanceof Error ? e.message : 'No se pudo guardar.'; }
+        },
+        cambiarCorreo: async (email) => {
+          const { error } = await sb().auth.updateUser({ email }, { emailRedirectTo: volverA() });
+          if (error) return traducir(error.message);
+        },
+        cambiarClave: async (actual, nueva) => {
+          // Se confirma la clave actual antes de cambiarla, por si alguien encuentra la sesión abierta.
+          const check = await sb().auth.signInWithPassword({ email: user.email, password: actual });
+          if (check.error) return 'La clave actual no es correcta.';
+          const { error } = await sb().auth.updateUser({ password: nueva });
+          if (error) return traducir(error.message);
+        },
+      },
       grupos: {
-        lista: grupos,
+        lista: grupos.map((g) => ({ id: g.id, name: g.name, mia: g.createdBy === user.id })),
         cambiar: (id) => abrir(async () => id),
         nuevo: (nombre) => abrir(() => crearGrupo(sb(), nombre)),
         unirse: (codigo) => abrir(() => aceptarInvitacion(sb(), codigo)),
+        eliminar: async (id) => {
+          try {
+            await eliminarGrupo(sb(), id);
+            const nombre = grupos.find((g) => g.id === id)?.name;
+            if (nombre) sessionStorage.setItem(AVISO_KEY, `Eliminaste «${nombre}»`);
+            // Si era la abierta, se abre otra (o, sin cuentas, la pantalla para crear una).
+            if (localStorage.getItem(GROUP_KEY) === id) localStorage.removeItem(GROUP_KEY);
+            await entrar(user.id);
+          } catch (e) {
+            return e instanceof Error ? e.message : 'No se pudo eliminar la cuenta.';
+          }
+        },
       },
       admin: admin
-        ? { crearCuenta: ({ name, email, invitarAlGrupo }) => crearCuenta(sb(), { name, email, groupId: invitarAlGrupo ? currentId : undefined, redirectTo: volverA() }) }
+        ? { crearCuenta: ({ name, email, groupId }) => crearCuenta(sb(), { name, email, groupId, redirectTo: volverA() }) }
         : undefined,
     };
   }, [fase.t === 'listo' ? fase.carga : null, salir, entrar]); // eslint-disable-line react-hooks/exhaustive-deps

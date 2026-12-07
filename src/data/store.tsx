@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { clp } from '../core';
 import { initialData, type AppData } from './appData';
 import { getDb } from './db/client';
 import { loadData, saveChanges } from './db/repo';
@@ -27,15 +28,29 @@ export interface Backend {
   subscribe?: (onChange: () => void) => () => void;
   /** Varios grupos por cuenta (modo remoto): la lista y cómo cambiar, crear otro o unirse. */
   grupos?: {
-    lista: { id: string; name: string }[];
+    /** `mia`: la creó esta persona, así que puede eliminarla. */
+    lista: { id: string; name: string; mia: boolean }[];
+    /** Vuelve a leer todo y deja abierta esa cuenta (por ejemplo, una recién aceptada). */
     cambiar: (id: string) => Promise<string | void>;
     nuevo: (nombre: string) => Promise<string | void>;
     unirse: (codigo: string) => Promise<string | void>;
+    /** Elimina la cuenta con todo lo que tiene. Solo quien la creó. */
+    eliminar: (id: string) => Promise<string | void>;
+  };
+  /** Recuerda la cuenta abierta para la próxima vez. */
+  onCurrent?: (id: string) => void;
+  /** Tu perfil (modo remoto): personaje, correo y clave. Cada uno devuelve un mensaje de error, o nada. */
+  perfil?: {
+    cambiarPersonaje: (avatar: string | null) => Promise<string | void>;
+    /** Supabase manda un correo para confirmarlo; el correo cambia cuando se abre ese enlace. */
+    cambiarCorreo: (email: string) => Promise<string | void>;
+    cambiarClave: (actual: string, nueva: string) => Promise<string | void>;
   };
   /** Solo para administradores (modo remoto): crear cuentas para otras personas. */
   admin?: {
     /** Devuelve un mensaje de error, o nada si salió bien. */
-    crearCuenta: (p: { name: string; email: string; invitarAlGrupo: boolean }) => Promise<string | void>;
+    /** Con `groupId`, además la invita a esa cuenta. */
+    crearCuenta: (p: { name: string; email: string; groupId?: string }) => Promise<string | void>;
   };
 }
 
@@ -48,11 +63,21 @@ interface Store {
   mode: Backend['mode'];
   /** Selector de grupos; solo en modo remoto. */
   grupos: Backend['grupos'] | null;
+  /** Editar tu perfil; null en modo local. */
+  perfil: Backend['perfil'] | null;
   /** Herramientas de administrador; null si la persona no lo es. */
   admin: Backend['admin'] | null;
   signOut: () => void;
-  /** La cuenta abierta (la que usan Ajustes y Presupuesto). */
+  /** Presupuesto mensual de la persona, el mismo para todas sus cuentas (0 = sin definir). */
+  budget: number;
+  setBudget: (amount: number) => void;
+  /** La cuenta que se configura en Ajustes (y la que propone Agregar gasto). */
   data: AppData;
+  /** Abre otra cuenta de las ya cargadas. */
+  setCurrent: (groupId: string) => void;
+  /** Paleta de colores: es de la persona en este dispositivo, no de una cuenta. */
+  theme: string;
+  setTheme: (id: string) => void;
   /** Todas las cuentas de la persona, la abierta incluida. */
   groups: AppData[];
   /** Cambia la cuenta abierta. Con `toast` muestra un aviso; con `undoable`, el aviso ofrece Deshacer. */
@@ -100,8 +125,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  * Estado de la app una vez cargados los datos. Lo usan el modo local y el remoto.
  * Tiene todas las cuentas de la persona; cada una se guarda por separado cuando cambia.
  */
-export function ReadyStore({ initial, currentId, backend, children }: { initial: AppData[]; currentId: string; backend: Backend; children: ReactNode }) {
+const THEME_KEY = 'miru:tema';
+
+export function ReadyStore({ initial, currentId: firstId, backend, children }: { initial: AppData[]; currentId: string; backend: Backend; children: ReactNode }) {
   const [all, setAll] = useState<AppData[]>(initial);
+  const [currentId, setCurrentId] = useState(firstId);
+  const [themePref, setThemePref] = useState(() => localStorage.getItem(THEME_KEY));
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const saved = useRef<Map<string, AppData>>(new Map(initial.map((g) => [g.groupId, g])));
@@ -144,6 +173,12 @@ export function ReadyStore({ initial, currentId, backend, children }: { initial:
 
   useEffect(() => { allRef.current = all; }, [all]);
 
+  // Un aviso que dejó la carga anterior (por ejemplo, "Eliminaste «Casa»").
+  useEffect(() => {
+    const aviso = sessionStorage.getItem('miru:aviso');
+    if (aviso) { sessionStorage.removeItem('miru:aviso'); show({ text: aviso }); }
+  }, [show]);
+
   // Cambios hechos por otras personas: se recargan cuando no hay nada propio por guardar.
   useEffect(() => {
     const { reload, subscribe } = backend;
@@ -180,7 +215,32 @@ export function ReadyStore({ initial, currentId, backend, children }: { initial:
   }, [show]);
 
   const data = all.find((g) => g.groupId === currentId) ?? all[0];
-  const update = useCallback<Store['update']>((fn, text, undoable) => updateGroup(currentId, fn, text, undoable), [updateGroup, currentId]);
+  const update = useCallback<Store['update']>((fn, text, undoable) => updateGroup(data.groupId, fn, text, undoable), [updateGroup, data.groupId]);
+  const setCurrent = useCallback((id: string) => {
+    setCurrentId(id);
+    backend.onCurrent?.(id);
+  }, [backend]);
+  // Al cambiar el personaje se vuelve a leer todo, para verlo en cada cuenta donde aparece la persona.
+  const perfil = useMemo<Backend['perfil']>(() => backend.perfil && {
+    ...backend.perfil,
+    cambiarPersonaje: async (avatar) => {
+      const fallo = await backend.perfil!.cambiarPersonaje(avatar);
+      if (fallo) return fallo;
+      if (backend.reload) {
+        try { replaceAll(await backend.reload()); } catch (e) { console.error('No se pudo recargar', e); }
+      }
+    },
+  }, [backend, replaceAll]);
+  const setBudget = useCallback((amount: number) => {
+    setAll((list) => list.map((g) => (g.budget === amount ? g : { ...g, budget: amount })));
+    show({ text: amount ? 'Tu presupuesto quedó en ' + clp(amount) : 'Quitaste tu presupuesto' });
+  }, [show]);
+  const setTheme = useCallback((id: string) => {
+    setThemePref(id);
+    localStorage.setItem(THEME_KEY, id);
+  }, []);
+  // Antes la paleta era de cada cuenta: si la persona nunca eligió una, se usa la de la cuenta abierta.
+  const theme = themePref ?? data.theme;
 
   const undo = useCallback(() => {
     if (!toast?.undo) return;
@@ -193,9 +253,15 @@ export function ReadyStore({ initial, currentId, backend, children }: { initial:
   const value = useMemo<Store>(() => ({
     mode: backend.mode,
     grupos: backend.grupos ?? null,
+    perfil: perfil ?? null,
     admin: backend.admin ?? null,
     signOut: backend.signOut ?? (() => update((d) => ({ ...d, session: null }))),
     data,
+    setCurrent,
+    budget: data.budget,
+    setBudget,
+    theme,
+    setTheme,
     groups: all,
     update,
     updateGroup,
@@ -203,7 +269,7 @@ export function ReadyStore({ initial, currentId, backend, children }: { initial:
     notify: (text) => show({ text }),
     undo,
     dismissToast: () => setToast(null),
-  }), [data, all, update, updateGroup, toast, show, undo, backend]);
+  }), [perfil, data, setCurrent, setBudget, theme, setTheme, all, update, updateGroup, toast, show, undo, backend]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

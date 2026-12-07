@@ -2,13 +2,23 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { monthLabel, shiftMonth, type Category, type Member } from '../core';
 import { useStore } from '../data/store';
 import { Icon } from './Icon';
+import { characterEmoji } from './characters';
 
-export function Avatar({ member, size = '' }: { member?: Member; size?: '' | 'sm' | 'lg' }) {
+/** El color de la persona, suave, de fondo para su personaje. */
+const tint = (c?: string) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c + '2e' : '#ecebe8');
+
+/** La cara de una persona: su personaje si eligió uno, si no la inicial de su nombre sobre su color. */
+export function Face({ name, color, avatar, size = '' }: { name?: string; color?: string; avatar?: string | null; size?: '' | 'sm' | 'lg' | 'xl' }) {
+  const emoji = characterEmoji(avatar);
   return (
-    <span className={`avatar ${size}`} style={{ background: member?.color ?? '#5e636b' }} aria-hidden="true">
-      {(member?.name ?? '?')[0].toUpperCase()}
+    <span className={`avatar ${size}${emoji ? ' has-emoji' : ''}`} style={{ background: emoji ? tint(color) : color ?? '#5e636b' }} aria-hidden="true">
+      {emoji ?? (name ?? '?')[0].toUpperCase()}
     </span>
   );
+}
+
+export function Avatar({ member, size = '' }: { member?: Member; size?: '' | 'sm' | 'lg' | 'xl' }) {
+  return <Face name={member?.name} color={member?.color} avatar={member?.avatar} size={size} />;
 }
 
 export function CatTile({ cat, size = 42 }: { cat?: Category; size?: number }) {

@@ -1,24 +1,25 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { sb } from '../data/supabase/client';
 import {
-  buscarCuenta, cancelarInvitacion, invitacionesEnviadas, invitarAlGrupo, misInvitaciones, responderInvitacion, suscribirInvitaciones,
-  type CuentaEncontrada, type InvitacionEnviada, type InvitacionRecibida,
+  buscarUsuarios, cancelarInvitacion, invitacionesEnviadas, invitarAlGrupo, misInvitaciones, responderInvitacion, suscribirInvitaciones,
+  type UsuarioEncontrado, type InvitacionEnviada, type InvitacionRecibida,
 } from '../data/supabase/repo';
 import { Icon } from './Icon';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : 'Algo salió mal. Intenta de nuevo.');
 
 /**
- * Sumar a alguien al grupo: solo personas con cuenta en Miru. Se busca por correo exacto y se le envía
- * una invitación, que le aparece en su sesión. Entra al grupo solo cuando la acepta.
+ * Sumar a alguien a la cuenta: solo personas con usuario en Miru. Se busca mientras se escribe, por parte
+ * del nombre o el comienzo del correo, y se le envía una invitación que le aparece en su sesión.
  */
 export function BuscarEInvitar({ groupId, notify }: { groupId: string; notify: (text: string) => void }) {
-  const [email, setEmail] = useState('');
-  const [resultado, setResultado] = useState<CuentaEncontrada | null | 'nadie'>(null);
+  const [texto, setTexto] = useState('');
+  const [resultados, setResultados] = useState<UsuarioEncontrado[] | null>(null);
   const [enviadas, setEnviadas] = useState<InvitacionEnviada[]>([]);
+  const [buscando, setBuscando] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const q = texto.trim();
 
   const cargarEnviadas = useCallback(async () => {
     try { setEnviadas(await invitacionesEnviadas(sb(), groupId)); } catch { /* se reintenta en el próximo cambio */ }
@@ -29,29 +30,32 @@ export function BuscarEInvitar({ groupId, notify }: { groupId: string; notify: (
     return suscribirInvitaciones(sb(), `grupo-${groupId}`, () => void cargarEnviadas());
   }, [groupId, cargarEnviadas]);
 
-  const buscar = async (ev: FormEvent) => {
-    ev.preventDefault();
-    const correo = email.trim();
-    if (!EMAIL.test(correo)) return setError('Escribe el correo completo de la persona.');
-    setBusy(true);
-    setError('');
-    try {
-      setResultado((await buscarCuenta(sb(), groupId, correo)) ?? 'nadie');
-    } catch (e) {
-      setError(mensaje(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Busca un momento después de dejar de escribir; una respuesta vieja no pisa a una nueva.
+  useEffect(() => {
+    if (q.length < 3) return;
+    let vigente = true;
+    const t = window.setTimeout(async () => {
+      setBuscando(true);
+      try {
+        const r = await buscarUsuarios(sb(), groupId, q);
+        if (vigente) { setResultados(r); setError(''); }
+      } catch (e) {
+        if (vigente) setError(mensaje(e));
+      } finally {
+        if (vigente) setBuscando(false);
+      }
+    }, 300);
+    return () => { vigente = false; window.clearTimeout(t); };
+  }, [q, groupId]);
 
-  const invitar = async (c: CuentaEncontrada) => {
+  const invitar = async (c: UsuarioEncontrado) => {
     setBusy(true);
     setError('');
     try {
       await invitarAlGrupo(sb(), groupId, c.id);
       notify(`Le enviamos la invitación a ${c.name}`);
-      setResultado(null);
-      setEmail('');
+      setResultados(null);
+      setTexto('');
       void cargarEnviadas();
     } catch (e) {
       setError(mensaje(e));
@@ -72,26 +76,34 @@ export function BuscarEInvitar({ groupId, notify }: { groupId: string; notify: (
 
   return (
     <div className="stack" style={{ gap: 10, marginTop: 8 }}>
-      <form style={{ display: 'flex', gap: 8 }} onSubmit={buscar} noValidate>
-        <label className="sr-only" htmlFor="buscar-correo">Correo de la persona</label>
-        <input id="buscar-correo" className="input" style={{ height: 44 }} type="email" inputMode="email" autoComplete="off"
-          value={email} onChange={(e) => { setEmail(e.target.value); setResultado(null); setError(''); }} placeholder="Correo de su cuenta en Miru" />
-        <button className="btn primary" type="submit" disabled={busy || !email.trim()}>Buscar</button>
-      </form>
-      <p style={{ fontSize: 12, color: 'var(--faint)', marginTop: -4 }}>La persona debe tener cuenta en Miru. Le llegará una invitación para unirse.</p>
+      <div style={{ position: 'relative' }}>
+        <label className="sr-only" htmlFor="buscar-usuario">Buscar persona por nombre o correo</label>
+        <span style={{ position: 'absolute', left: 13, top: 13, color: 'var(--faint)' }}><Icon name="search" size={18} /></span>
+        <input id="buscar-usuario" className="input" style={{ height: 44, paddingLeft: 40 }} type="search" autoComplete="off"
+          value={texto} onChange={(e) => { setTexto(e.target.value); setError(''); if (e.target.value.trim().length < 3) setResultados(null); }}
+          placeholder="Buscar por nombre o correo" />
+      </div>
+      <p style={{ fontSize: 12, color: 'var(--faint)', marginTop: -4 }}>
+        {q.length > 0 && q.length < 3 ? 'Escribe al menos 3 letras.' : 'La persona debe tener usuario en Miru. Le llegará una invitación para unirse a esta cuenta.'}
+      </p>
 
-      {resultado === 'nadie' && (
+      {q.length >= 3 && resultados?.length === 0 && !buscando && (
         <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>
-          No hay ninguna cuenta de Miru con ese correo. Pídele que se registre y vuelve a buscarla.
+          Nadie coincide con «{q}». Si aún no tiene usuario, pídele que se registre en Miru.
         </div>
       )}
-      {resultado && resultado !== 'nadie' && (
-        <div className="row" style={{ borderTop: 0, padding: 12, borderRadius: 14, background: 'var(--bg)' }}>
-          <span className="avatar" style={{ background: resultado.color }} aria-hidden="true">{resultado.name[0]?.toUpperCase()}</span>
-          <span className="row-main"><strong>{resultado.name}</strong><span>{email.trim()}</span></span>
-          {resultado.isMember ? <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>Ya está en el grupo</span>
-            : resultado.hasPending ? <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>Invitación pendiente</span>
-            : <button className="btn primary sm" disabled={busy} onClick={() => void invitar(resultado)}>Invitar</button>}
+      {q.length >= 3 && resultados && resultados.length > 0 && (
+        <div className="search-results" aria-live="polite">
+          {resultados.map((r) => (
+            <div key={r.id} className="row">
+              <span className="avatar" style={{ background: r.color }} aria-hidden="true">{r.name[0]?.toUpperCase()}</span>
+              <span className="row-main"><strong>{r.name}</strong><span>{r.email}</span></span>
+              {r.isMember ? <span className="search-state">Ya está</span>
+                : r.hasPending ? <span className="search-state">Invitada</span>
+                : <button className="btn primary sm" disabled={busy} onClick={() => void invitar(r)}>Invitar</button>}
+            </div>
+          ))}
+          {resultados.length === 6 && <div className="search-more">Hay más coincidencias: escribe un poco más.</div>}
         </div>
       )}
       {error && <div className="alert" role="alert">{error}</div>}

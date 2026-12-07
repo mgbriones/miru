@@ -27,6 +27,7 @@ export interface PersonBalance {
   key: string;
   name: string;
   color: string;
+  avatar?: string | null;
   /** Suma de todos los grupos: positivo = me debe, negativo = le debo. */
   total: number;
   /** Detalle por grupo donde compartimos, en el orden de las cuentas. */
@@ -67,7 +68,7 @@ export function consolidate(accounts: AccountView[]): PersonBalance[] {
       const net = nets[m.id] ?? 0;
       if (m.status === 'archived' && net === 0) continue;
       const key = personKey(a.groupId, m);
-      const p = byKey.get(key) ?? { key, name: m.name, color: m.color, total: 0, parts: [] };
+      const p = byKey.get(key) ?? { key, name: m.name, color: m.color, avatar: m.avatar, total: 0, parts: [] };
       p.total += net;
       p.parts.push({ groupId: a.groupId, memberId: m.id, net });
       byKey.set(key, p);
