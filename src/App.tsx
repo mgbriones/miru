@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BrandMark } from './ui/BrandMark';
 import { dayKey } from './core';
 import { useStore } from './data/store';
 import { Icon } from './ui/Icon';
@@ -100,7 +101,7 @@ export default function App() {
     <div className="app">
       <nav className="side" aria-label="Secciones">
         <div className="brand">
-          <span className="brand-mark"><Icon name="logo" /></span>
+          <BrandMark />
           <span><strong>Miru</strong><span>{multi ? `${accs.length} cuentas` : `${data.groupName} · ${activeCount} personas`}</span></span>
         </div>
         {TABS.map((t) => (

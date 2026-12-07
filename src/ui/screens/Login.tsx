@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { BrandMark } from '../BrandMark';
 import { useStore } from '../../data/store';
 import { Icon } from '../Icon';
 
@@ -95,7 +96,7 @@ export function LoginForm({ auth, aviso }: { auth: AuthActions; aviso?: string }
     <div className="auth">
       <aside className="auth-aside">
         <div className="brand" style={{ padding: 0 }}>
-          <span className="brand-mark" style={{ background: 'rgba(255,255,255,0.14)', width: 40, height: 40 }}><Icon name="logo" size={22} /></span>
+          <BrandMark size={40} />
           <strong style={{ fontSize: 18 }}>Miru</strong>
         </div>
         <div className="stack" style={{ gap: 28 }}>
@@ -112,7 +113,7 @@ export function LoginForm({ auth, aviso }: { auth: AuthActions; aviso?: string }
       <main className="auth-main">
         <form className="auth-form" onSubmit={submit} noValidate>
           <div className="brand mobile-brand" style={{ padding: 0 }}>
-            <span className="brand-mark" style={{ width: 40, height: 40 }}><Icon name="logo" size={22} /></span>
+            <BrandMark size={40} />
             <strong style={{ fontSize: 17 }}>Miru</strong>
           </div>
           <div className="stack" style={{ gap: 6 }}>
