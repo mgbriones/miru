@@ -77,6 +77,15 @@ export async function buscarCuenta(sb: SupabaseClient, groupId: string, email: s
   return r ? { id: r.id, name: r.name, color: r.color, isMember: r.is_member, hasPending: r.has_pending } : null;
 }
 
+export interface UsuarioEncontrado extends CuentaEncontrada { email: string }
+
+/** Busca usuarios por parte del nombre o el comienzo del correo (mínimo 3 letras, máximo 6 resultados). */
+export async function buscarUsuarios(sb: SupabaseClient, groupId: string, texto: string): Promise<UsuarioEncontrado[]> {
+  const rows = ok(await sb.rpc('search_users', { target_group: groupId, query: texto })) as
+    { id: string; name: string; color: string; email: string; is_member: boolean; has_pending: boolean }[];
+  return rows.map((r) => ({ id: r.id, name: r.name, color: r.color, email: r.email, isMember: r.is_member, hasPending: r.has_pending }));
+}
+
 export async function invitarAlGrupo(sb: SupabaseClient, groupId: string, profileId: string): Promise<void> {
   ok(await sb.rpc('invite_to_group', { target_group: groupId, target_profile: profileId }));
 }

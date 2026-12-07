@@ -279,3 +279,8 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .acc-panel .grid-2 > *:last-child { margin-bottom: 0; }
 /* Con la primera pestaña elegida, su borde baja recto por el panel; con otra, la esquina queda redonda. */
 .acc-tabs:has(.acc-tab:first-child[aria-selected='true']) + .acc-panel { border-top-left-radius: 0; }
+/* Resultados del buscador de personas */
+.search-results { border: 1px solid var(--line); border-radius: 14px; padding: 0 12px; background: var(--bg); }
+.search-results .row:first-child { border-top: 0; }
+.search-state { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.search-more { font-size: 12px; color: var(--faint); padding: 8px 0 10px; border-top: 1px solid var(--line-2); }
