@@ -20,9 +20,9 @@ export interface MonthSummary {
 }
 
 /**
- * Resumen del mes: saldo = pagó − su parte + pagos enviados − pagos recibidos.
+ * Resumen del mes (o de todo el historial si month es null): saldo = pagó − su parte + pagos enviados − pagos recibidos.
  */
-export function summarizeMonth(month: string, members: Member[], expenses: Expense[], payments: Payment[]): MonthSummary {
+export function summarizeMonth(month: string | null, members: Member[], expenses: Expense[], payments: Payment[]): MonthSummary {
   const s: MonthSummary = { total: 0, paid: {}, share: {}, net: {}, sent: {}, received: {}, byCategory: {}, categoryTotal: {} };
   const ensure = (id: Id) => {
     if (s.net[id] === undefined) {
@@ -32,7 +32,7 @@ export function summarizeMonth(month: string, members: Member[], expenses: Expen
   members.forEach((m) => ensure(m.id));
 
   for (const e of expenses) {
-    if (monthOf(e.date) !== month) continue;
+    if (month && monthOf(e.date) !== month) continue;
     ensure(e.payerId);
     s.total += e.amount;
     s.paid[e.payerId] += e.amount;
@@ -46,7 +46,7 @@ export function summarizeMonth(month: string, members: Member[], expenses: Expen
     }
   }
   for (const p of payments) {
-    if (monthOf(p.date) !== month) continue;
+    if (month && monthOf(p.date) !== month) continue;
     ensure(p.fromId); ensure(p.toId);
     s.sent[p.fromId] += p.amount;
     s.received[p.toId] += p.amount;
@@ -88,18 +88,18 @@ export function settlePlan(net: Record<Id, number>): Transfer[] {
  * Cuánto le debe cada persona a otra en el mes, mirando gasto por gasto (sin compensar).
  * owes[a][b] = lo que a le debe a b. Se usa para "Con cada uno".
  */
-export function pairwise(month: string, expenses: Expense[], payments: Payment[]): Record<Id, Record<Id, number>> {
+export function pairwise(month: string | null, expenses: Expense[], payments: Payment[]): Record<Id, Record<Id, number>> {
   const owes: Record<Id, Record<Id, number>> = {};
   const add = (a: Id, b: Id, v: number) => {
     owes[a] ??= {};
     owes[a][b] = (owes[a][b] ?? 0) + v;
   };
   for (const e of expenses) {
-    if (monthOf(e.date) !== month) continue;
+    if (month && monthOf(e.date) !== month) continue;
     for (const sh of e.shares) if (sh.memberId !== e.payerId) add(sh.memberId, e.payerId, sh.amount);
   }
   for (const p of payments) {
-    if (monthOf(p.date) !== month) continue;
+    if (month && monthOf(p.date) !== month) continue;
     add(p.toId, p.fromId, p.amount);
   }
   return owes;

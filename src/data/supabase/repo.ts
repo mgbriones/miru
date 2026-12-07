@@ -141,7 +141,7 @@ export async function loadData(sb: SupabaseClient, groupId: string, user: Usuari
     session: { name: user.name, email: user.email },
     groupName: g.name,
     theme: g.theme,
-    members: memberRows.map(({ id, name, color, status }) => ({ id, name, color, status })),
+    members: memberRows.map(({ id, name, color, status, profile_id }) => ({ id, name, color, status, profileId: profile_id })),
     categories: ok(categories) as Category[],
     expenses: (ok(expenses) as { id: string; date: string; description: string; category_id: string | null; amount: number; payer_id: string; mode: Expense['mode'] }[])
       .map((e) => ({

@@ -33,7 +33,7 @@ function capturarInvitacion() {
 type Fase =
   | { t: 'cargando' }
   | { t: 'sin-grupo'; user: Usuario; aviso?: string }
-  | { t: 'listo'; user: Usuario; data: AppData; grupos: GrupoResumen[]; admin: boolean; carga: number }
+  | { t: 'listo'; user: Usuario; datas: AppData[]; currentId: string; grupos: GrupoResumen[]; admin: boolean; carga: number }
   | { t: 'error'; mensaje: string };
 
 /**
@@ -77,8 +77,9 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       const guardado = localStorage.getItem(GROUP_KEY);
       const grupo = grupos.find((g) => g.id === guardado) ?? grupos[0];
       localStorage.setItem(GROUP_KEY, grupo.id);
-      const [data, admin] = await Promise.all([loadData(sb(), grupo.id, user), esAdmin(sb())]);
-      setFase({ t: 'listo', user, data, grupos, admin, carga: ++cargas.current });
+      // Se cargan todas las cuentas: Inicio, Gastos y Saldos las muestran juntas.
+      const [datas, admin] = await Promise.all([Promise.all(grupos.map((g) => loadData(sb(), g.id, user))), esAdmin(sb())]);
+      setFase({ t: 'listo', user, datas, currentId: grupo.id, grupos, admin, carga: ++cargas.current });
     } catch (e) {
       setFase({ t: 'error', mensaje: e instanceof Error ? e.message : String(e) });
     }
@@ -111,7 +112,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
 
   const backend = useMemo<Backend | null>(() => {
     if (fase.t !== 'listo') return null;
-    const { user, data, grupos, admin } = fase;
+    const { user, currentId, grupos, admin } = fase;
     /** Deja el grupo elegido como el abierto y vuelve a leer todo. */
     const abrir = async (hacer: () => Promise<string>) => {
       try {
@@ -125,8 +126,11 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       mode: 'remote',
       save: (prev, next) => saveChanges(sb(), prev, next),
       signOut: salir,
-      reload: () => loadData(sb(), data.groupId, user),
-      subscribe: (alCambiar) => suscribir(sb(), data.groupId, alCambiar),
+      reload: async () => {
+        const gs = await misGrupos(sb());
+        return Promise.all(gs.map((g) => loadData(sb(), g.id, user)));
+      },
+      subscribe: (alCambiar) => suscribir(sb(), currentId, alCambiar),
       grupos: {
         lista: grupos,
         cambiar: (id) => abrir(async () => id),
@@ -134,7 +138,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
         unirse: (codigo) => abrir(() => aceptarInvitacion(sb(), codigo)),
       },
       admin: admin
-        ? { crearCuenta: ({ name, email, invitarAlGrupo }) => crearCuenta(sb(), { name, email, groupId: invitarAlGrupo ? data.groupId : undefined, redirectTo: volverA() }) }
+        ? { crearCuenta: ({ name, email, invitarAlGrupo }) => crearCuenta(sb(), { name, email, groupId: invitarAlGrupo ? currentId : undefined, redirectTo: volverA() }) }
         : undefined,
     };
   }, [fase.t === 'listo' ? fase.carga : null, salir, entrar]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -181,7 +185,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
     );
   }
   if (fase.t === 'listo' && backend) {
-    return <ReadyStore key={fase.carga} initial={fase.data} backend={backend}>{children}</ReadyStore>;
+    return <ReadyStore key={fase.carga} initial={fase.datas} currentId={fase.currentId} backend={backend}>{children}</ReadyStore>;
   }
   return <div className="boot">Cargando Miru…</div>;
 }

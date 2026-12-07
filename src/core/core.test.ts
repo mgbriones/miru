@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkAmounts, clp, fillRemaining, parseQuickAdd, personalClose, purgeMember, removalImpact,
-  settlePlan, splitEqual, summarizeMonth, toAmount, pairwise, netWith,
+  settlePlan, splitEqual, summarizeMonth, toAmount, pairwise, netWith, consolidate, myNetIn, personKey,
   type Category, type Expense, type Member, type Payment,
 } from './index';
 
@@ -138,5 +138,52 @@ describe('carga rápida', () => {
   });
   it('reporta las líneas sin monto', () => {
     expect(parse('pan\n').bad).toEqual(['pan']);
+  });
+});
+
+describe('varias cuentas', () => {
+  // Matías y Catalina comparten dos cuentas; Diego está solo en la primera (sin cuenta de Miru).
+  const depa: Member[] = [
+    { id: 'm1', name: 'Matías', color: '', status: 'active', profileId: 'P-mati' },
+    { id: 'c1', name: 'Catalina', color: '', status: 'active', profileId: 'P-cata' },
+    { id: 'd1', name: 'Diego', color: '', status: 'active', profileId: null },
+  ];
+  const emp: Member[] = [
+    { id: 'm2', name: 'Matías', color: '', status: 'active', profileId: 'P-mati' },
+    { id: 'c2', name: 'Catalina', color: '', status: 'active', profileId: 'P-cata' },
+  ];
+  const g = (id: string, members: Member[], expenses: Expense[], payments: Payment[] = []) =>
+    ({ groupId: id, name: id, meId: members[0].id, members, expenses, payments });
+  const e = (id: string, amount: number, payerId: string, ids: string[]): Expense =>
+    ({ id, date: '2026-12-01', description: id, categoryId: 'x', amount, payerId, mode: 'equal', shares: splitEqual(amount, ids, payerId) });
+
+  const A = g('depa', depa, [e('arriendo', 900000, 'm1', ['m1', 'c1', 'd1'])]);
+  const B = g('emp', emp, [e('cowork', 240000, 'c2', ['m2', 'c2'])]);
+
+  it('suma a la misma persona en todas las cuentas', () => {
+    const people = consolidate([A, B]);
+    const cata = people.find((p) => p.name === 'Catalina')!;
+    expect(cata.parts.map((x) => x.net)).toEqual([300000, -120000]);
+    expect(cata.total).toBe(180000);
+    expect(people).toHaveLength(2);
+  });
+  it('quien no tiene cuenta queda aparte en su grupo', () => {
+    expect(personKey('depa', depa[2])).toBe('m:depa:d1');
+    expect(consolidate([A, B]).find((p) => p.name === 'Diego')!.parts).toHaveLength(1);
+  });
+  it('mi saldo por cuenta y el total cuadran con las personas', () => {
+    expect(myNetIn(A)).toBe(600000);
+    expect(myNetIn(B)).toBe(-120000);
+    const total = consolidate([A, B]).reduce((t, p) => t + p.total, 0);
+    expect(total).toBe(myNetIn(A) + myNetIn(B));
+  });
+  it('un pago en cada cuenta deja a la persona a mano en todas', () => {
+    const A2 = { ...A, payments: [{ id: 'p1', date: '2026-12-02', fromId: 'c1', toId: 'm1', amount: 300000 }] };
+    const B2 = { ...B, payments: [{ id: 'p2', date: '2026-12-02', fromId: 'm2', toId: 'c2', amount: 120000 }] };
+    expect(consolidate([A2, B2]).find((p) => p.name === 'Catalina')!.total).toBe(0);
+  });
+  it('los saldos de todo el historial no se cortan por mes', () => {
+    const viejo = g('depa', depa, [{ ...e('octubre', 90000, 'm1', ['m1', 'c1', 'd1']), date: '2026-10-05' }]);
+    expect(myNetIn(viejo)).toBe(60000);
   });
 });

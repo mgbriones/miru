@@ -7,6 +7,8 @@ export interface Member {
   name: string;
   color: string;
   status: 'active' | 'archived';
+  /** Cuenta de Miru de la persona (null si se agregó solo por nombre). Identifica a la misma persona en varios grupos. */
+  profileId?: Id | null;
 }
 
 export interface Category {

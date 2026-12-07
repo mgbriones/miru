@@ -11,7 +11,8 @@ import { loadData, saveChanges } from './db/repo';
 export interface Toast {
   id: number;
   text: string;
-  undo?: Partial<AppData>;
+  /** Qué volver atrás al tocar Deshacer, y en qué cuenta. */
+  undo?: { groupId: string; patch: Partial<AppData> };
 }
 
 /** Dónde se guardan los datos: la base local del navegador o Supabase. */
@@ -20,8 +21,8 @@ export interface Backend {
   save: (prev: AppData, next: AppData) => Promise<void>;
   /** Cierra la sesión. Sin esto (modo local), se limpia la sesión guardada. */
   signOut?: () => void;
-  /** Vuelve a leer el grupo (modo remoto), por ejemplo cuando otra persona hizo un cambio. */
-  reload?: () => Promise<AppData>;
+  /** Vuelve a leer todas las cuentas (modo remoto), por ejemplo cuando otra persona hizo un cambio. */
+  reload?: () => Promise<AppData[]>;
   /** Avisa cuando algo cambió en el servidor. Devuelve cómo dejar de escuchar. */
   subscribe?: (onChange: () => void) => () => void;
   /** Varios grupos por cuenta (modo remoto): la lista y cómo cambiar, crear otro o unirse. */
@@ -50,9 +51,14 @@ interface Store {
   /** Herramientas de administrador; null si la persona no lo es. */
   admin: Backend['admin'] | null;
   signOut: () => void;
+  /** La cuenta abierta (la que usan Ajustes y Presupuesto). */
   data: AppData;
-  /** Cambia los datos. Con `toast` muestra un aviso; con `undoable`, el aviso ofrece Deshacer. */
+  /** Todas las cuentas de la persona, la abierta incluida. */
+  groups: AppData[];
+  /** Cambia la cuenta abierta. Con `toast` muestra un aviso; con `undoable`, el aviso ofrece Deshacer. */
   update: (fn: (d: AppData) => AppData, toast?: string, undoable?: boolean) => void;
+  /** Igual que update, pero en cualquier cuenta. */
+  updateGroup: (groupId: string, fn: (d: AppData) => AppData, toast?: string, undoable?: boolean) => void;
   toast: Toast | null;
   notify: (text: string) => void;
   undo: () => void;
@@ -87,18 +93,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   if (boot.state === 'loading') return <div className="boot">Cargando Miru…</div>;
   if (boot.state === 'error') return <div className="boot" role="alert">No se pudo abrir la base de datos local: {boot.message}</div>;
-  return <ReadyStore initial={boot.data} backend={localBackend}>{children}</ReadyStore>;
+  return <ReadyStore initial={[boot.data]} currentId={boot.data.groupId} backend={localBackend}>{children}</ReadyStore>;
 }
 
-/** Estado de la app una vez cargados los datos. Lo usan el modo local y el remoto. */
-export function ReadyStore({ initial, backend, children }: { initial: AppData; backend: Backend; children: ReactNode }) {
-  const [data, setData] = useState<AppData>(initial);
+/**
+ * Estado de la app una vez cargados los datos. Lo usan el modo local y el remoto.
+ * Tiene todas las cuentas de la persona; cada una se guarda por separado cuando cambia.
+ */
+export function ReadyStore({ initial, currentId, backend, children }: { initial: AppData[]; currentId: string; backend: Backend; children: ReactNode }) {
+  const [all, setAll] = useState<AppData[]>(initial);
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const saved = useRef<AppData>(initial);
+  const saved = useRef<Map<string, AppData>>(new Map(initial.map((g) => [g.groupId, g])));
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
-  const dataRef = useRef(initial);
+  const allRef = useRef(initial);
   const refreshTimer = useRef<number | undefined>(undefined);
 
   const show = useCallback((t: Omit<Toast, 'id'>) => {
@@ -107,41 +116,44 @@ export function ReadyStore({ initial, backend, children }: { initial: AppData; b
     timer.current = window.setTimeout(() => setToast(null), t.undo ? 7000 : 3500);
   }, []);
 
-  // Guarda en la base cada cambio, uno detrás de otro.
-  useEffect(() => {
-    if (data === saved.current) return;
-    const prev = saved.current;
-    saved.current = data;
-    pending.current += 1;
-    queue.current = queue.current
-      .then(() => backend.save(prev, data))
-      .catch(async (e: unknown) => {
-        console.error('No se pudo guardar', e);
-        show({ text: 'No se pudo guardar el último cambio.' });
-        // En remoto, lo que se ve debe ser lo que hay en el servidor: se vuelve a leer.
-        if (backend.reload) {
-          try {
-            const fresh = await backend.reload();
-            saved.current = fresh;
-            setData(fresh);
-          } catch (err) { console.error('No se pudo recargar', err); }
-        }
-      })
-      .finally(() => { pending.current -= 1; });
-  }, [data, show, backend]);
+  const replaceAll = useCallback((fresh: AppData[]) => {
+    saved.current = new Map(fresh.map((g) => [g.groupId, g]));
+    setAll(fresh);
+  }, []);
 
-  useEffect(() => { dataRef.current = data; }, [data]);
+  // Guarda en la base cada cuenta que cambió, una detrás de otra.
+  useEffect(() => {
+    for (const g of all) {
+      const prev = saved.current.get(g.groupId);
+      if (!prev || prev === g) continue;
+      saved.current.set(g.groupId, g);
+      pending.current += 1;
+      queue.current = queue.current
+        .then(() => backend.save(prev, g))
+        .catch(async (e: unknown) => {
+          console.error('No se pudo guardar', e);
+          show({ text: 'No se pudo guardar el último cambio.' });
+          // En remoto, lo que se ve debe ser lo que hay en el servidor: se vuelve a leer.
+          if (backend.reload) {
+            try { replaceAll(await backend.reload()); } catch (err) { console.error('No se pudo recargar', err); }
+          }
+        })
+        .finally(() => { pending.current -= 1; });
+    }
+  }, [all, show, backend, replaceAll]);
+
+  useEffect(() => { allRef.current = all; }, [all]);
 
   // Cambios hechos por otras personas: se recargan cuando no hay nada propio por guardar.
   useEffect(() => {
     const { reload, subscribe } = backend;
     if (!reload || !subscribe) return;
-    const quiet = () => pending.current === 0 && dataRef.current === saved.current;
+    const quiet = () => pending.current === 0 && allRef.current.every((g) => saved.current.get(g.groupId) === g);
     const run = async () => {
       if (!quiet()) { refreshTimer.current = window.setTimeout(run, 500); return; }
       try {
         const fresh = await reload();
-        if (quiet()) { saved.current = fresh; setData(fresh); }
+        if (quiet()) replaceAll(fresh);
       } catch (e) { console.error('No se pudo actualizar', e); }
     };
     const off = subscribe(() => {
@@ -149,27 +161,31 @@ export function ReadyStore({ initial, backend, children }: { initial: AppData; b
       refreshTimer.current = window.setTimeout(run, 400);
     });
     return () => { off(); window.clearTimeout(refreshTimer.current); };
-  }, [backend]);
+  }, [backend, replaceAll]);
 
-  const update = useCallback<Store['update']>((fn, text, undoable) => {
-    setData((prev) => {
+  const updateGroup = useCallback<Store['updateGroup']>((groupId, fn, text, undoable) => {
+    setAll((list) => list.map((prev) => {
+      if (prev.groupId !== groupId) return prev;
       const next = fn(prev);
       if (text) {
-        const undo = undoable
+        const patch = undoable
           ? (Object.fromEntries(
               (Object.keys(next) as (keyof AppData)[]).filter((k) => next[k] !== prev[k]).map((k) => [k, prev[k]]),
             ) as Partial<AppData>)
           : undefined;
-        queueMicrotask(() => show({ text, undo }));
+        queueMicrotask(() => show({ text, undo: patch ? { groupId, patch } : undefined }));
       }
       return next;
-    });
+    }));
   }, [show]);
+
+  const data = all.find((g) => g.groupId === currentId) ?? all[0];
+  const update = useCallback<Store['update']>((fn, text, undoable) => updateGroup(currentId, fn, text, undoable), [updateGroup, currentId]);
 
   const undo = useCallback(() => {
     if (!toast?.undo) return;
-    const patch = toast.undo;
-    setData((d) => ({ ...d, ...patch }));
+    const { groupId, patch } = toast.undo;
+    setAll((list) => list.map((g) => (g.groupId === groupId ? { ...g, ...patch } : g)));
     window.clearTimeout(timer.current);
     setToast(null);
   }, [toast]);
@@ -178,14 +194,16 @@ export function ReadyStore({ initial, backend, children }: { initial: AppData; b
     mode: backend.mode,
     grupos: backend.grupos ?? null,
     admin: backend.admin ?? null,
-    signOut: backend.signOut ?? (() => setData((d) => ({ ...d, session: null }))),
+    signOut: backend.signOut ?? (() => update((d) => ({ ...d, session: null }))),
     data,
+    groups: all,
     update,
+    updateGroup,
     toast,
     notify: (text) => show({ text }),
     undo,
     dismissToast: () => setToast(null),
-  }), [data, update, toast, show, undo, backend]);
+  }), [data, all, update, updateGroup, toast, show, undo, backend]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
