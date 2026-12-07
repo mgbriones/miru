@@ -473,7 +473,7 @@ function InviteCard({ groupId, groupName, userId, notify }: { groupId: string; g
     <section className="card" style={{ paddingBottom: 16 }} aria-label="Invitar con enlace">
       <div className="card-title">Invitar con enlace</div>
       <div className="card-sub">Quien abra el enlace crea su usuario y entra a «{groupName}». Vale 14 días.</div>
-      <div style={{ paddingTop: 8 }}><InvitePanel groupId={groupId} userId={userId} notify={notify} /></div>
+      <div style={{ paddingTop: 8 }}><InvitePanel groupId={groupId} groupName={groupName} userId={userId} notify={notify} /></div>
     </section>
   );
 }

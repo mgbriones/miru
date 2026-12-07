@@ -279,3 +279,5 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .acc-panel .grid-2 > *:last-child { margin-bottom: 0; }
 /* Con la primera pestaña elegida, su borde baja recto por el panel; con otra, la esquina queda redonda. */
 .acc-tabs:has(.acc-tab:first-child[aria-selected='true']) + .acc-panel { border-top-left-radius: 0; }
+.btn.whatsapp { background: #25d366; border-color: #25d366; color: #fff; text-decoration: none; justify-content: center; }
+.btn.whatsapp:hover { background: #1ebe5b; }
