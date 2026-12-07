@@ -316,3 +316,4 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .photo-progress { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--bg); font-size: 14px; font-weight: 700; }
 .photo-result { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg); color: var(--muted); }
 .photo-result strong { color: var(--ink); }
+.item-date { display: inline-block; font-size: 11px; font-weight: 800; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; margin-right: 6px; vertical-align: 1px; }

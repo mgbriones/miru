@@ -122,7 +122,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
   };
 
   // ----- Varios gastos -----
-  const parsed = useMemo(() => parseQuickAdd(text, data.members.filter((m) => m.status === 'active'), data.categories, me), [text, data.members, data.categories, me]);
+  const parsed = useMemo(() => parseQuickAdd(text, data.members.filter((m) => m.status === 'active'), data.categories, me, nav.today), [text, data.members, data.categories, me, nav.today]);
   const items = parsed.items.map((it) => ({ ...it, categoryId: catOverride[it.line] ?? it.categoryId, reviewed: catOverride[it.line] !== undefined }));
   const multiTotal = items.reduce((t, it) => t + it.amount, 0);
   const toReview = items.filter((it) => !it.guessed && !it.reviewed).length;
@@ -152,7 +152,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
     for (const it of items) {
       const ids = it.split ?? splitIds;
       if (!byAmounts(it)) {
-        news.push({ id: newId(), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) });
+        news.push({ id: newId(), date: it.date ?? date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'equal', shares: splitEqual(it.amount, ids, payerId) });
         continue;
       }
       const check = checkAmounts(it.amount, itemEntries(it));
@@ -161,7 +161,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
           : check.reason === 'short' ? `faltan ${clp(check.diff)} para llegar a ${clp(it.amount)}.`
           : `los montos suman más que ${clp(it.amount)}.`));
       }
-      news.push({ id: newId(), date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'amounts', shares: check.shares });
+      news.push({ id: newId(), date: it.date ?? date, description: it.description, categoryId: it.categoryId, amount: it.amount, payerId, mode: 'amounts', shares: check.shares });
     }
     update((d) => ({ ...d, expenses: [...news, ...d.expenses] }), `${news.length} gastos agregados en ${g.groupName} · ${clp(multiTotal)}`, true);
     onClose();
@@ -185,13 +185,13 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
       )}
       {/* Desde fotos de boletas: lo leído se suma a la lista de Varios gastos para revisarlo. */}
       {!editing && !confirming && (
-        <PhotoImport onLines={(ls) => { setMode('varios'); setCatOverride({}); setText((t) => [t.trim(), ...ls].filter(Boolean).join('\n')); clearErr(); }} />
+        <PhotoImport today={nav.today} onLines={(ls) => { setMode('varios'); setCatOverride({}); setText((t) => [t.trim(), ...ls].filter(Boolean).join('\n')); clearErr(); }} />
       )}
 
       {confirming ? (
         <>
           <div className="notice" style={{ background: 'var(--info-bg)', color: 'var(--info-ink)' }}>
-            <span>{items.length} gastos · {payerId === me ? 'pagaste tú' : `pagó ${name(payerId)}`} · {longDay(date)}</span>
+            <span>{items.length} gastos · {payerId === me ? 'pagaste tú' : `pagó ${name(payerId)}`} · {items.every((it) => it.date) ? 'cada uno con su fecha' : items.some((it) => it.date) ? `los sin fecha, ${longDay(date)}` : longDay(date)}</span>
             <strong style={{ fontSize: 17 }}>{clp(multiTotal)}</strong>
           </div>
           {toReview > 0 && <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>{toReview} {toReview === 1 ? 'gasto quedó' : 'gastos quedaron'} en "Otros". Vuelve a editar si quieres cambiarlos.</div>}
@@ -216,7 +216,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
                     onClick={() => setOpenItems((o) => ({ ...o, [it.line]: !o[it.line] }))}>
                     <CatTile cat={c} size={36} />
                     <span className="row-main">
-                      <strong>{it.description}</strong>
+                      <strong>{it.date && <span className="item-date">{Number(it.date.slice(8))}/{Number(it.date.slice(5, 7))}</span>}{it.description}</strong>
                       <span style={{ color: touched && falta !== 0 ? 'var(--warn-ink)' : undefined }}>
                         {ids.length === 1 ? 'solo ' + name(ids[0]) : !touched ? `${ids.length} personas, partes iguales` : falta === 0 ? `entre ${ids.length}, montos distintos ✓` : falta > 0 ? `faltan ${clp(falta)}` : `sobran ${clp(-falta)}`}
                       </span>
@@ -280,7 +280,7 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
                       <div className="row" key={it.line}>
                         <button onClick={() => cycleCat(it.line, it.categoryId)} aria-label={`Cambiar tipo de ${it.description}`} style={{ border: 0, background: 'transparent', padding: 0 }}><CatTile cat={c} size={36} /></button>
                         <span className="row-main">
-                          <strong>{it.description}</strong>
+                          <strong>{it.date && <span className="item-date">{Number(it.date.slice(8))}/{Number(it.date.slice(5, 7))}</span>}{it.description}</strong>
                           <span style={{ color: flag ? 'var(--warn-ink)' : undefined }}>{c?.name}{flag ? ' · Revisar categoría (toca el ícono)' : ''}</span>
                         </span>
                         <strong>{clp(it.amount)}</strong>

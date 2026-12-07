@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { clp, readReceipt, receiptLines, type ReceiptRead } from '../core';
+import { clp, itemLine, mergeReads, readReceipt, receiptLines, type ReceiptRead } from '../core';
 import { Icon } from './Icon';
 
 interface Leida { nombre: string; read: ReceiptRead }
@@ -17,12 +17,12 @@ async function prepare(file: File): Promise<HTMLCanvasElement> {
 }
 
 /**
- * Agregar gastos desde fotos de boletas o listas: se suben una o varias, o se toma una con la cámara.
+ * Agregar gastos desde fotos de boletas, capturas del banco o listas: se suben una o varias, o se toma una con la cámara.
  * El texto se lee en el mismo teléfono con Tesseract (OCR de código abierto, sin servicios de IA ni
  * envío de la foto) y después reglas simples separan productos, total y lo que no es gasto.
  * Lo leído se agrega a la lista de "Varios gastos", donde se revisa antes de guardar.
  */
-export function PhotoImport({ onLines }: { onLines: (lines: string[]) => void }) {
+export function PhotoImport({ today, onLines }: { today: string; onLines: (lines: string[]) => void }) {
   const files = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<{ i: number; n: number; pct: number } | null>(null);
@@ -49,7 +49,7 @@ export function PhotoImport({ onLines }: { onLines: (lines: string[]) => void })
       for (let i = 0; i < fotos.length; i++) {
         setProgress({ i: i + 1, n: fotos.length, pct: 0 });
         const { data } = await worker.recognize(await prepare(fotos[i]));
-        out.push({ nombre: fotos.length > 1 ? `Boleta ${i + 1}` : 'Boleta', read: readReceipt(data.text) });
+        out.push({ nombre: fotos.length > 1 ? `Foto ${i + 1}` : 'Foto', read: readReceipt(data.text, today) });
       }
       setLeidas(out);
       // Si alguna foto no tiene TOTAL (una lista, por ejemplo), conviene agregar cada línea.
@@ -65,7 +65,11 @@ export function PhotoImport({ onLines }: { onLines: (lines: string[]) => void })
     }
   };
 
-  const lineas = leidas ? leidas.flatMap((l) => receiptLines(l.read, soloTotal, l.nombre)) : [];
+  // Cada producto: se juntan las fotos sin repetir lo que sale en el borde de dos capturas seguidas.
+  const lineas = !leidas ? [] : soloTotal
+    ? leidas.flatMap((l) => receiptLines(l.read, true, l.nombre))
+    : mergeReads(leidas.map((l) => l.read)).map((it) => itemLine(it, 'Gasto'));
+  const repetidos = leidas && !soloTotal ? leidas.reduce((t, l) => t + l.read.items.length, 0) - lineas.length : 0;
   const vacias = leidas?.filter((l) => !l.read.items.length && l.read.total === null).length ?? 0;
 
   return (
@@ -86,7 +90,7 @@ export function PhotoImport({ onLines }: { onLines: (lines: string[]) => void })
               <span className="row-main">
                 <strong>{l.read.store ?? l.nombre}</strong>
                 <span>
-                  {l.read.items.length} {l.read.items.length === 1 ? 'producto' : 'productos'}
+                  {l.read.items.length} {l.read.items.length === 1 ? 'gasto' : 'gastos'}
                   {l.read.total !== null ? ` · total ${clp(l.read.total)}` : ''}
                   {!l.read.items.length && l.read.total === null ? 'No encontré montos' : ''}
                 </span>
@@ -95,10 +99,11 @@ export function PhotoImport({ onLines }: { onLines: (lines: string[]) => void })
           ))}
           {lineas.length > 0 && (
             <div className="seg small" role="group" aria-label="Qué agregar de cada foto">
-              <button aria-pressed={soloTotal} onClick={() => setSoloTotal(true)}>Un gasto por foto</button>
-              <button aria-pressed={!soloTotal} onClick={() => setSoloTotal(false)}>Cada producto</button>
+              <button aria-pressed={soloTotal} onClick={() => setSoloTotal(true)}>Solo el total</button>
+              <button aria-pressed={!soloTotal} onClick={() => setSoloTotal(false)}>Cada línea</button>
             </div>
           )}
+          {repetidos > 0 && <div className="card-sub" style={{ padding: 0 }}>{repetidos === 1 ? 'Un gasto aparecía' : `${repetidos} gastos aparecían`} en dos fotos: se cuenta una vez.</div>}
           {vacias > 0 && <div className="notice" style={{ background: 'var(--warn-bg)', color: 'var(--warn-ink)' }}>En {vacias === 1 ? 'una foto' : `${vacias} fotos`} no encontré montos. Prueba con más luz, de más cerca y con la boleta derecha.</div>}
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn" onClick={() => setLeidas(null)}>Descartar</button>
