@@ -15,6 +15,24 @@ const KEYWORDS: Partial<Record<string, string[]>> = {
   regalo: ['regalo'],
 };
 
+/**
+ * Adivina el tipo de gasto por el texto: primero las categorías creadas por el grupo (por su nombre),
+ * después las palabras clave. Gana la palabra clave más larga ("uber eats" le gana a "uber").
+ * Devuelve undefined si no reconoce nada.
+ */
+export function guessCategory(text: string, categories: Category[]): Category | undefined {
+  const nd = ' ' + norm(text) + ' ';
+  let cat = categories.find((c) => !KEYWORDS[c.icon] && (nd.includes(' ' + norm(c.name)) || nd.includes(' ' + norm(c.short))));
+  if (cat) return cat;
+  let len = 0;
+  for (const c of categories) {
+    for (const k of KEYWORDS[c.icon] ?? []) {
+      if (k.length > len && nd.includes(k.endsWith(' ') ? ' ' + k : k)) { cat = c; len = k.length; }
+    }
+  }
+  return cat;
+}
+
 export interface QuickItem {
   line: number;
   description: string;
@@ -139,18 +157,7 @@ export function parseQuickAdd(text: string, members: Member[], categories: Categ
       .replace(/\s+/g, ' ')
       .replace(/[\s\-–:,]+$/, '')
       .trim();
-    const nd = ' ' + norm(description) + ' ';
-    // Primero las categorías creadas por el grupo (por nombre), después las palabras clave.
-    let cat = categories.find((c) => !KEYWORDS[c.icon] && (nd.includes(' ' + norm(c.name)) || nd.includes(' ' + norm(c.short))));
-    if (!cat) {
-      // Gana la palabra clave más larga que aparezca: "uber eats" (salidas) le gana a "uber" (transporte).
-      let len = 0;
-      for (const c of categories) {
-        for (const k of KEYWORDS[c.icon] ?? []) {
-          if (k.length > len && nd.includes(k.endsWith(' ') ? ' ' + k : k)) { cat = c; len = k.length; }
-        }
-      }
-    }
+    let cat = guessCategory(description, categories);
     const guessed = !!cat;
     if (!cat) cat = categories.find((c) => c.icon === 'otros') ?? categories[0];
     description = description ? description[0].toUpperCase() + description.slice(1) : cat ? cat.name : 'Gasto';

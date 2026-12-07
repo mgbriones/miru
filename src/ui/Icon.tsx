@@ -27,6 +27,7 @@ const PATHS: Record<string, string> = {
   left: 'M15 6l-6 6 6 6',
   right: 'M9 6l6 6-6 6',
   up: 'M6 15l6-6 6 6',
+  calendar: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4',
   camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9.5h.01',
   down: 'M6 9l6 6 6-6',

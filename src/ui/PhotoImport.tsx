@@ -126,9 +126,15 @@ export function PhotoImport({ today, onLines }: { today: string; onLines: (lines
           </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn" style={{ flex: 1 }} onClick={() => files.current?.click()}><Icon name="image" size={18} />Subir fotos</button>
-          <button type="button" className="btn" style={{ flex: 1 }} onClick={() => camera.current?.click()}><Icon name="camera" size={18} />Tomar foto</button>
+        <div className="photo-card">
+          <div className="photo-card-head">
+            <span className="photo-card-ico"><Icon name="camera" size={20} stroke={2.2} /></span>
+            <strong>Desde capturas o boletas</strong>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+            <button type="button" className="btn" onClick={() => files.current?.click()}><Icon name="image" size={18} />Subir fotos</button>
+            <button type="button" className="btn" onClick={() => camera.current?.click()}><Icon name="camera" size={18} />Tomar foto</button>
+          </div>
         </div>
       )}
       {error && <div className="alert" role="alert">{error}</div>}
