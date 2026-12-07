@@ -55,7 +55,7 @@ export function Balances({ nav }: { nav: Nav }) {
     <div className="grid-2">
       <div className="stack">
         <section className="card range-summary" aria-label="Resumen de saldos">
-          <div className="range-head"><strong>Pendiente hoy</strong><span>Todo el historial</span></div>
+          <div className="range-head"><strong>Pendiente hoy</strong><span>Desde siempre · no depende de las fechas</span></div>
           <div className="range-tiles two">
             <div className="good"><span>Te deben</span><strong>{clp(owedToMe)}</strong></div>
             <div className="bad"><span>Debes</span><strong>{clp(iOwe)}</strong></div>
