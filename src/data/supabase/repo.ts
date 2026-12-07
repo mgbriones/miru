@@ -30,6 +30,79 @@ export async function aceptarInvitacion(sb: SupabaseClient, codigo: string): Pro
   return ok(await sb.rpc('accept_invite', { invite_code: codigo })) as string;
 }
 
+/** ¿La persona conectada es administradora? Solo sirve para mostrar u ocultar la sección: el servidor decide. */
+export async function esAdmin(sb: SupabaseClient): Promise<boolean> {
+  const r = await sb.rpc('is_admin');
+  return !r.error && r.data === true;
+}
+
+/**
+ * Crea una cuenta para otra persona con la función de servidor admin-create-user.
+ * La persona recibe un correo para elegir su contraseña. Devuelve un mensaje de error, o nada si salió bien.
+ */
+export async function crearCuenta(
+  sb: SupabaseClient,
+  p: { name: string; email: string; groupId?: string; redirectTo: string },
+): Promise<string | void> {
+  const { error } = await sb.functions.invoke('admin-create-user', { body: p });
+  if (!error) return;
+  // Los errores de la función vienen en el cuerpo de la respuesta: { error: "..." }.
+  const ctx = (error as { context?: Response }).context;
+  try {
+    const body = ctx ? await ctx.json() : null;
+    if (body?.error) return String(body.error);
+  } catch {
+    // respuesta sin JSON
+  }
+  return 'No se pudo crear la cuenta. Intenta de nuevo.';
+}
+
+// ----- Invitaciones dentro de la app -----
+
+export interface CuentaEncontrada { id: string; name: string; color: string; isMember: boolean; hasPending: boolean }
+export interface InvitacionEnviada { id: string; name: string; email: string }
+export interface InvitacionRecibida { id: string; groupId: string; groupName: string; invitedBy: string }
+
+/** Busca una cuenta de Miru por su correo exacto, para invitarla al grupo. null si no existe. */
+export async function buscarCuenta(sb: SupabaseClient, groupId: string, email: string): Promise<CuentaEncontrada | null> {
+  const rows = ok(await sb.rpc('find_user_by_email', { target_group: groupId, target_email: email })) as
+    { id: string; name: string; color: string; is_member: boolean; has_pending: boolean }[];
+  const r = rows[0];
+  return r ? { id: r.id, name: r.name, color: r.color, isMember: r.is_member, hasPending: r.has_pending } : null;
+}
+
+export async function invitarAlGrupo(sb: SupabaseClient, groupId: string, profileId: string): Promise<void> {
+  ok(await sb.rpc('invite_to_group', { target_group: groupId, target_profile: profileId }));
+}
+
+export async function invitacionesEnviadas(sb: SupabaseClient, groupId: string): Promise<InvitacionEnviada[]> {
+  const rows = ok(await sb.rpc('group_pending_invitations', { target_group: groupId })) as
+    { id: string; invited_name: string; invited_email: string }[];
+  return rows.map((r) => ({ id: r.id, name: r.invited_name, email: r.invited_email }));
+}
+
+export async function cancelarInvitacion(sb: SupabaseClient, id: string): Promise<void> {
+  ok(await sb.rpc('cancel_invitation', { invitation_id: id }));
+}
+
+export async function misInvitaciones(sb: SupabaseClient): Promise<InvitacionRecibida[]> {
+  const rows = ok(await sb.rpc('my_invitations')) as { id: string; group_id: string; group_name: string; invited_by_name: string }[];
+  return rows.map((r) => ({ id: r.id, groupId: r.group_id, groupName: r.group_name, invitedBy: r.invited_by_name }));
+}
+
+/** Acepta o rechaza una invitación propia. Devuelve el id del grupo. */
+export async function responderInvitacion(sb: SupabaseClient, id: string, aceptar: boolean): Promise<string> {
+  return ok(await sb.rpc('respond_invitation', { invitation_id: id, accept: aceptar })) as string;
+}
+
+/** Avisa cuando cambian las invitaciones (una nueva para mí, o una respondida/cancelada en mi grupo). */
+export function suscribirInvitaciones(sb: SupabaseClient, clave: string, alCambiar: () => void): () => void {
+  const canal = sb.channel(`invitaciones-${clave}`);
+  canal.on('postgres_changes', { event: '*', schema: 'public', table: 'group_invitations' }, alCambiar);
+  canal.subscribe();
+  return () => { void sb.removeChannel(canal); };
+}
+
 /** Crea una invitación para el grupo y devuelve su código. */
 export async function crearInvitacion(sb: SupabaseClient, groupId: string, userId: string): Promise<string> {
   const row = ok(await sb.from('invites').insert({ group_id: groupId, created_by: userId }).select('code').single());

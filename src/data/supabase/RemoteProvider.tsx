@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Session } from '@supabase/supabase-js';
 import { LoginForm, type AuthActions } from '../../ui/screens/Login';
 import { NuevaContrasena, SinGrupo } from '../../ui/screens/Onboarding';
+import { InvitacionesRecibidas } from '../../ui/Invitaciones';
 import type { AppData } from '../appData';
 import { ReadyStore, type Backend } from '../store';
 import { sb } from './client';
-import { aceptarInvitacion, crearGrupo, loadData, misGrupos, miPerfil, saveChanges, suscribir, type GrupoResumen, type Usuario } from './repo';
+import { aceptarInvitacion, crearCuenta, crearGrupo, esAdmin, loadData, misGrupos, miPerfil, saveChanges, suscribir, type GrupoResumen, type Usuario } from './repo';
 
 const INVITE_KEY = 'miru:invitacion';
 const GROUP_KEY = 'miru:grupo';
@@ -32,7 +33,7 @@ function capturarInvitacion() {
 type Fase =
   | { t: 'cargando' }
   | { t: 'sin-grupo'; user: Usuario; aviso?: string }
-  | { t: 'listo'; user: Usuario; data: AppData; grupos: GrupoResumen[]; carga: number }
+  | { t: 'listo'; user: Usuario; data: AppData; grupos: GrupoResumen[]; admin: boolean; carga: number }
   | { t: 'error'; mensaje: string };
 
 /**
@@ -76,7 +77,8 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       const guardado = localStorage.getItem(GROUP_KEY);
       const grupo = grupos.find((g) => g.id === guardado) ?? grupos[0];
       localStorage.setItem(GROUP_KEY, grupo.id);
-      setFase({ t: 'listo', user, data: await loadData(sb(), grupo.id, user), grupos, carga: ++cargas.current });
+      const [data, admin] = await Promise.all([loadData(sb(), grupo.id, user), esAdmin(sb())]);
+      setFase({ t: 'listo', user, data, grupos, admin, carga: ++cargas.current });
     } catch (e) {
       setFase({ t: 'error', mensaje: e instanceof Error ? e.message : String(e) });
     }
@@ -109,7 +111,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
 
   const backend = useMemo<Backend | null>(() => {
     if (fase.t !== 'listo') return null;
-    const { user, data, grupos } = fase;
+    const { user, data, grupos, admin } = fase;
     /** Deja el grupo elegido como el abierto y vuelve a leer todo. */
     const abrir = async (hacer: () => Promise<string>) => {
       try {
@@ -131,6 +133,9 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
         nuevo: (nombre) => abrir(() => crearGrupo(sb(), nombre)),
         unirse: (codigo) => abrir(() => aceptarInvitacion(sb(), codigo)),
       },
+      admin: admin
+        ? { crearCuenta: ({ name, email, invitarAlGrupo }) => crearCuenta(sb(), { name, email, groupId: invitarAlGrupo ? data.groupId : undefined, redirectTo: volverA() }) }
+        : undefined,
     };
   }, [fase.t === 'listo' ? fase.carga : null, salir, entrar]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -161,6 +166,12 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
         nombre={fase.user.name}
         aviso={fase.aviso}
         onSalir={salir}
+        invitaciones={
+          <InvitacionesRecibidas
+            userId={fase.user.id}
+            onAceptada={async (grupo) => { localStorage.setItem(GROUP_KEY, grupo); await entrar(fase.user.id); }}
+          />
+        }
         onCrear={async (nombre) => { localStorage.setItem(GROUP_KEY, await crearGrupo(sb(), nombre)); await entrar(fase.user.id); }}
         onUnirse={async (codigo) => {
           try { localStorage.setItem(GROUP_KEY, await aceptarInvitacion(sb(), codigo)); } catch (e) { return e instanceof Error ? e.message : 'No se pudo usar la invitación.'; }

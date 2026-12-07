@@ -11,6 +11,7 @@ import { Budget } from './ui/screens/Budget';
 import { Balances } from './ui/screens/Balances';
 import { Settings } from './ui/screens/Settings';
 import { AddExpense } from './ui/sheets/AddExpense';
+import { InvitacionesRecibidas } from './ui/Invitaciones';
 import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
 import { GroupSwitcher } from './ui/GroupSwitcher';
 
@@ -120,6 +121,8 @@ export default function App() {
               )}
             </div>
           </header>
+
+          {grupos && <InvitacionesRecibidas userId={data.profileId} onAceptada={(id) => grupos.cambiar(id)} />}
 
           {screen === 'inicio' && <Home nav={nav} summary={summary} />}
           {screen === 'gastos' && <Expenses nav={nav} />}

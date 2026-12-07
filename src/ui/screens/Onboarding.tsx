@@ -23,9 +23,11 @@ function Marco({ title, sub, children }: { title: string; sub: string; children:
 }
 
 /** Primera vez: crear un grupo o unirse con el código que te pasaron. */
-export function SinGrupo({ nombre, aviso, onCrear, onUnirse, onSalir }: {
+export function SinGrupo({ nombre, aviso, onCrear, onUnirse, onSalir, invitaciones }: {
   nombre: string;
   aviso?: string;
+  /** Invitaciones recibidas dentro de la app, arriba de todo. */
+  invitaciones?: ReactNode;
   onCrear: (nombre: string) => Promise<string | void>;
   onUnirse: (codigo: string) => Promise<string | void>;
   onSalir: () => void;
@@ -57,6 +59,7 @@ export function SinGrupo({ nombre, aviso, onCrear, onUnirse, onSalir }: {
 
   return (
     <Marco title={`Hola, ${nombre.split(' ')[0]}`} sub="Para partir, crea tu grupo o únete al de alguien más.">
+      {invitaciones}
       {error && <div className="alert" role="alert">{error}</div>}
       <form className="stack" style={{ gap: 12 }} onSubmit={crear}>
         <label className="field">Crear un grupo
