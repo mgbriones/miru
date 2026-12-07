@@ -65,24 +65,21 @@ interface SheetProps {
   range?: Range;
   onRange?: (r: Range) => void;
   today: string;
-  results: string;
   onClose: () => void;
 }
 
 /** Panel de filtros: cuenta y, en Gastos y Saldos, fechas. */
-export function FilterSheet({ accs, acc, onAcc, range, onRange, today, results, onClose }: SheetProps) {
-  const clear = () => {
-    onAcc('all');
-    if (onRange) onRange(monthRange(today));
-  };
+export function FilterSheet({ accs, acc, onAcc, range, onRange, today, onClose }: SheetProps) {
+  // Los filtros se aplican al tocarlos. Sin fechas (Inicio), elegir la cuenta ya cierra el panel.
+  const pickAcc = (id: string) => { onAcc(id); if (!range) onClose(); };
   return (
     <Sheet title={range ? 'Filtrar movimientos' : 'Filtrar por cuenta'} label="Filtros" onClose={onClose}>
       {accs.length > 1 && (
         <div className="field">Cuenta
           <div className="chips" style={{ flexWrap: 'wrap' }}>
-            <button className="chip" aria-pressed={acc === 'all'} onClick={() => onAcc('all')}>Todas</button>
+            <button className="chip" aria-pressed={acc === 'all'} onClick={() => pickAcc('all')}>Todas</button>
             {accs.map((a) => (
-              <button key={a.g.groupId} className="chip" aria-pressed={acc === a.g.groupId} onClick={() => onAcc(a.g.groupId)}>
+              <button key={a.g.groupId} className="chip" aria-pressed={acc === a.g.groupId} onClick={() => pickAcc(a.g.groupId)}>
                 <span style={{ width: 10, height: 10, borderRadius: 5, background: acc === a.g.groupId ? '#fff' : a.color }} />{a.g.groupName}
               </button>
             ))}
@@ -108,10 +105,6 @@ export function FilterSheet({ accs, acc, onAcc, range, onRange, today, results, 
           </div>
         </div>
       )}
-      <div style={{ display: 'flex', gap: 10 }}>
-        <button className="btn big" onClick={clear}>Limpiar</button>
-        <button className="btn primary big block" onClick={onClose}>{results}</button>
-      </div>
     </Sheet>
   );
 }
