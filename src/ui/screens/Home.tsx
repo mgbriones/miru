@@ -86,10 +86,7 @@ export function Home({ nav }: { nav: Nav }) {
             <ExpenseRow key={a.g.groupId + e.id} expense={e} g={a.g} acc={multi ? a : undefined} onOpen={() => nav.openDetail(a.g.groupId, e.id)} />
           ))}
           {!recent.length && (
-            <div className="empty">
-              Aún no hay gastos.
-              <button className="btn primary" onClick={nav.openAdd}><Icon name="plus" size={18} />Agregar gasto</button>
-            </div>
+            <div className="empty">Aún no hay gastos.</div>
           )}
         </section>
 

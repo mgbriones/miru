@@ -104,7 +104,6 @@ export function Expenses({ nav }: { nav: Nav }) {
       {!days.length && (
         <div className="card empty">
           {q ? 'Ningún gasto coincide con la búsqueda.' : 'No hay movimientos en estas fechas.'}
-          {!q && <button className="btn primary" onClick={nav.openAdd}><Icon name="plus" size={18} />Agregar gasto</button>}
         </div>
       )}
     </>
