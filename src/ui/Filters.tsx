@@ -17,7 +17,7 @@ export function monthRange(day: string): Range {
 /** Sin límite de fechas: todo el historial. */
 const OPEN_FROM = '0001-01-01';
 const OPEN_TO = '9999-12-31';
-const ALL_TIME: Range = { from: OPEN_FROM, to: OPEN_TO };
+export const ALL_TIME: Range = { from: OPEN_FROM, to: OPEN_TO };
 
 /** Atajos de fechas, calculados desde hoy. */
 function presets(today: string): { name: string; range: Range }[] {
@@ -51,9 +51,9 @@ export function rangeLabel(r: Range): string {
   return r.from === r.to ? `El ${fmtDay(r.from)}` : `Del ${fmtDay(r.from)} al ${fmtDay(r.to)}`;
 }
 
-export function isDefaultRange(r: Range, today: string): boolean {
-  const m = monthRange(today);
-  return r.from === m.from && r.to === m.to;
+/** Por defecto se ve todo el historial. */
+export function isDefaultRange(r: Range): boolean {
+  return r.from === ALL_TIME.from && r.to === ALL_TIME.to;
 }
 
 /** Botón con ícono que abre los filtros; muestra cuántos hay activos. */

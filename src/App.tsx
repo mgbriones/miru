@@ -12,7 +12,7 @@ import { AddExpense } from './ui/sheets/AddExpense';
 import { InvitacionesRecibidas } from './ui/Invitaciones';
 import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
 import { useAccounts } from './ui/accounts';
-import { FilterButton, FilterSheet, isDefaultRange, monthRange, type Range } from './ui/Filters';
+import { ALL_TIME, FilterButton, FilterSheet, isDefaultRange, type Range } from './ui/Filters';
 
 export type Screen = 'inicio' | 'gastos' | 'saldos' | 'ajustes';
 
@@ -35,7 +35,7 @@ export interface Nav {
   /** Cuenta filtrada en Inicio, Gastos y Saldos ("all" = todas). */
   acc: string;
   setAcc: (id: string) => void;
-  /** Fechas de Gastos y del resumen de Saldos (por defecto, el mes actual). */
+  /** Fechas de Gastos y del resumen de Saldos (por defecto, todo el historial). */
   range: Range;
   openAdd: () => void;
   openEdit: (groupId: string, id: string) => void;
@@ -52,7 +52,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(screenFromHash);
   const [sheet, setSheet] = useState<{ kind: 'add' } | { kind: 'edit'; groupId: string; id: string } | { kind: 'detail'; groupId: string; id: string } | null>(null);
   const [accPref, setAccPref] = useState(() => localStorage.getItem(ACC_KEY) ?? 'all');
-  const [range, setRange] = useState<Range>(() => monthRange(today));
+  const [range, setRange] = useState<Range>(ALL_TIME);
   const [showFilters, setShowFilters] = useState(false);
   // Si la cuenta guardada ya no está (te saliste del grupo), se vuelve a "todas".
   const acc = accPref !== 'all' && byId.has(accPref) ? accPref : 'all';
@@ -93,7 +93,7 @@ export default function App() {
     ? `${filtered.g.groupName} · ${filtered.g.members.filter((m) => m.status === 'active').length} personas`
     : multi ? `Todas tus cuentas · ${accs.length} cuentas` : `${data.groupName} · ${activeCount} personas`;
   const withDates = screen === 'gastos' || screen === 'saldos';
-  const filterCount = (acc !== 'all' ? 1 : 0) + (withDates && !isDefaultRange(range, today) ? 1 : 0);
+  const filterCount = (acc !== 'all' ? 1 : 0) + (withDates && !isDefaultRange(range) ? 1 : 0);
   const canFilter = allAccounts && (multi || withDates);
 
   return (

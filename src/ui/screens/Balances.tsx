@@ -22,7 +22,7 @@ export function Balances({ nav }: { nav: Nav }) {
   const owedToMe = people.filter((p) => p.total > 0).reduce((t, p) => t + p.total, 0);
   const iOwe = people.filter((p) => p.total < 0).reduce((t, p) => t - p.total, 0);
 
-  // Lo gastado en las fechas del filtro (por defecto, este mes).
+  // Lo gastado en las fechas del filtro (por defecto, todo el historial).
   const { from, to } = nav.range;
   const inRange = (d: string) => d >= from && d <= to;
   let spent = 0;
