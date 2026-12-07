@@ -10,6 +10,7 @@ import { useStore } from '../../data/store';
 import { AccTile, namesFor, useAccounts } from '../accounts';
 import { Avatar, CatTile, Sheet } from '../common';
 import { Icon } from '../Icon';
+import { PhotoImport } from '../PhotoImport';
 
 interface Props {
   nav: Nav;
@@ -181,6 +182,10 @@ function ExpenseForm({ nav, g, editId, onClose, picker }: { nav: Nav; g: AppData
           <button aria-pressed={mode === 'uno'} onClick={() => { setMode('uno'); setError(''); }}>Un gasto</button>
           <button aria-pressed={mode === 'varios'} onClick={() => { setMode('varios'); setError(''); }}>Varios gastos</button>
         </div>
+      )}
+      {/* Desde fotos de boletas: lo leído se suma a la lista de Varios gastos para revisarlo. */}
+      {!editing && !confirming && (
+        <PhotoImport onLines={(ls) => { setMode('varios'); setCatOverride({}); setText((t) => [t.trim(), ...ls].filter(Boolean).join('\n')); clearErr(); }} />
       )}
 
       {confirming ? (

@@ -311,3 +311,8 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .char-btn:hover { transform: scale(1.06); }
 .char-btn[aria-pressed='true'] { border-color: var(--primary); background: #fff; }
 .profile-form { padding-top: 8px; }
+/* Agregar gastos desde fotos */
+.photo-import { display: flex; flex-direction: column; gap: 10px; }
+.photo-progress { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--bg); font-size: 14px; font-weight: 700; }
+.photo-result { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg); color: var(--muted); }
+.photo-result strong { color: var(--ink); }
