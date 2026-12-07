@@ -135,7 +135,8 @@ export async function loadData(sb: SupabaseClient, groupId: string, user: Usuari
     sb.from('expense_shares').select('expense_id, member_id, amount, expenses!inner(group_id)').eq('expenses.group_id', groupId),
     sb.from('payments').select('id, date, from_id, to_id, amount').eq('group_id', groupId)
       .order('date', { ascending: false }).order('created_at', { ascending: false }),
-    sb.from('personal_budgets').select('amount').eq('group_id', groupId).eq('profile_id', user.id).eq('month', 'base').maybeSingle(),
+    // El presupuesto es de la persona (group_id nulo), el mismo en todas sus cuentas.
+    sb.from('personal_budgets').select('amount').is('group_id', null).eq('profile_id', user.id).eq('month', 'base').maybeSingle(),
   ]);
 
   const g = ok(group) as { name: string; theme: string };
@@ -186,16 +187,8 @@ export async function saveChanges(sb: SupabaseClient, prev: AppData, next: AppDa
     ok(await sb.from('groups').update({ name: next.groupName, theme: next.theme }).eq('id', next.groupId));
   }
 
-  if (prev.budget !== next.budget) {
-    if (next.budget > 0) {
-      ok(await sb.from('personal_budgets').upsert(
-        { profile_id: next.profileId, group_id: next.groupId, month: 'base', amount: next.budget },
-        { onConflict: 'profile_id,group_id,month' },
-      ));
-    } else {
-      ok(await sb.from('personal_budgets').delete().eq('profile_id', next.profileId).eq('group_id', next.groupId).eq('month', 'base'));
-    }
-  }
+  // Cambia en todas las cuentas a la vez; guardarlo varias veces deja el mismo valor.
+  if (prev.budget !== next.budget) ok(await sb.rpc('set_personal_budget', { new_amount: next.budget }));
 
   for (const id of members.removed) ok(await sb.rpc('purge_member', { target_member_id: id }));
 

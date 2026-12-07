@@ -14,7 +14,7 @@ export interface AppData {
   categories: Category[];
   expenses: Expense[];
   payments: Payment[];
-  /** Presupuesto mensual personal (0 = sin definir). Solo lo ve su dueño. */
+  /** Presupuesto mensual personal, el mismo en todas las cuentas (0 = sin definir). Solo lo ve su dueño. */
   budget: number;
   sample: boolean;
 }

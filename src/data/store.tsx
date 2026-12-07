@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { clp } from '../core';
 import { initialData, type AppData } from './appData';
 import { getDb } from './db/client';
 import { loadData, saveChanges } from './db/repo';
@@ -58,7 +59,10 @@ interface Store {
   /** Herramientas de administrador; null si la persona no lo es. */
   admin: Backend['admin'] | null;
   signOut: () => void;
-  /** La cuenta abierta (la que usan Ajustes y Presupuesto). Se elige en Ajustes. */
+  /** Presupuesto mensual de la persona, el mismo para todas sus cuentas (0 = sin definir). */
+  budget: number;
+  setBudget: (amount: number) => void;
+  /** La cuenta que se configura en Ajustes (y la que propone Agregar gasto). */
   data: AppData;
   /** Abre otra cuenta de las ya cargadas. */
   setCurrent: (groupId: string) => void;
@@ -207,6 +211,10 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
     setCurrentId(id);
     backend.onCurrent?.(id);
   }, [backend]);
+  const setBudget = useCallback((amount: number) => {
+    setAll((list) => list.map((g) => (g.budget === amount ? g : { ...g, budget: amount })));
+    show({ text: amount ? 'Tu presupuesto quedó en ' + clp(amount) : 'Quitaste tu presupuesto' });
+  }, [show]);
   const setTheme = useCallback((id: string) => {
     setThemePref(id);
     localStorage.setItem(THEME_KEY, id);
@@ -229,6 +237,8 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
     signOut: backend.signOut ?? (() => update((d) => ({ ...d, session: null }))),
     data,
     setCurrent,
+    budget: data.budget,
+    setBudget,
     theme,
     setTheme,
     groups: all,
@@ -238,7 +248,7 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
     notify: (text) => show({ text }),
     undo,
     dismissToast: () => setToast(null),
-  }), [data, setCurrent, theme, setTheme, all, update, updateGroup, toast, show, undo, backend]);
+  }), [data, setCurrent, setBudget, theme, setTheme, all, update, updateGroup, toast, show, undo, backend]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -10,14 +10,14 @@ import { tableCounts } from '../../data/db/repo';
 import { InvitePanel } from '../Invite';
 import { BuscarEInvitar } from '../Invitaciones';
 import { useAccounts } from '../accounts';
+import { BudgetCard } from '../BudgetCard';
 import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
 
 /**
- * Ajustes en dos partes: lo general (tu perfil, apariencia, administración), que vale para todas
- * tus cuentas, y lo de una cuenta. "Tus cuentas" elige cuál se configura abajo, y esa misma queda
- * abierta en Presupuesto. Inicio, Gastos y Saldos siguen mostrando todas.
+ * Ajustes en dos partes: lo general (tu perfil, presupuesto, apariencia, administración), que vale
+ * para todas tus cuentas, y lo de una cuenta, que se elige con sus pestañas.
  */
-export function Settings() {
+export function Settings({ today }: { today: string }) {
   const { data, mode, signOut, notify, admin, theme, setTheme, groups } = useStore();
   const me = data.members.find((m) => m.id === data.meId);
   const remoto = mode === 'remote';
@@ -25,7 +25,7 @@ export function Settings() {
   return (
     <div className="stack">
       <h2 className="settings-head">General<span>Vale para todas tus cuentas</span></h2>
-      <div className="grid-2">
+      <div className="grid-2 cols">
         <section className="card pad" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '14px 18px' }} aria-label="Tu perfil">
           <Avatar member={me} size="lg" />
           <span className="row-main" style={{ minWidth: 160 }}>
@@ -34,6 +34,8 @@ export function Settings() {
           </span>
           <button className="btn danger" onClick={signOut}>Cerrar sesión</button>
         </section>
+
+        <BudgetCard today={today} />
 
         <section className="card" aria-label="Apariencia">
           <div className="card-title">Apariencia</div>

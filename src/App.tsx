@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { dayKey, summarizeMonth } from './core';
+import { useEffect, useState } from 'react';
+import { dayKey } from './core';
 import { useStore } from './data/store';
 import { Icon } from './ui/Icon';
-import { MonthPicker } from './ui/common';
 import { themeById } from './ui/theme';
 import { Login } from './ui/screens/Login';
 import { Home } from './ui/screens/Home';
 import { Expenses } from './ui/screens/Expenses';
-import { Budget } from './ui/screens/Budget';
 import { Balances } from './ui/screens/Balances';
 import { Settings } from './ui/screens/Settings';
 import { AddExpense } from './ui/sheets/AddExpense';
@@ -16,15 +14,15 @@ import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
 import { useAccounts } from './ui/accounts';
 import { FilterButton, FilterSheet, isDefaultRange, monthRange, type Range } from './ui/Filters';
 
-export type Screen = 'inicio' | 'gastos' | 'presupuesto' | 'saldos' | 'ajustes';
+export type Screen = 'inicio' | 'gastos' | 'saldos' | 'ajustes';
 
 const TABS: { id: Screen; name: string; icon: string }[] = [
   { id: 'inicio', name: 'Inicio', icon: 'home' },
   { id: 'gastos', name: 'Gastos', icon: 'list' },
-  { id: 'presupuesto', name: 'Presupuesto', icon: 'ring' },
   { id: 'saldos', name: 'Saldos', icon: 'scale' },
+  { id: 'ajustes', name: 'Ajustes', icon: 'gear' },
 ];
-const TITLES: Record<Screen, string> = { inicio: 'Inicio', gastos: 'Gastos', presupuesto: 'Presupuesto', saldos: 'Saldos', ajustes: 'Ajustes' };
+const TITLES: Record<Screen, string> = { inicio: 'Inicio', gastos: 'Gastos', saldos: 'Saldos', ajustes: 'Ajustes' };
 
 const screenFromHash = (): Screen => {
   const h = window.location.hash.replace('#/', '') as Screen;
@@ -32,11 +30,8 @@ const screenFromHash = (): Screen => {
 };
 
 export interface Nav {
-  /** Mes de Presupuesto. */
-  month: string;
   today: string;
   go: (s: Screen) => void;
-  setMonth: (m: string) => void;
   /** Cuenta filtrada en Inicio, Gastos y Saldos ("all" = todas). */
   acc: string;
   setAcc: (id: string) => void;
@@ -55,7 +50,6 @@ export default function App() {
   const theme = themeById(themeId);
   const [today] = useState(() => dayKey(new Date()));
   const [screen, setScreen] = useState<Screen>(screenFromHash);
-  const [month, setMonth] = useState(today.slice(0, 7));
   const [sheet, setSheet] = useState<{ kind: 'add' } | { kind: 'edit'; groupId: string; id: string } | { kind: 'detail'; groupId: string; id: string } | null>(null);
   const [accPref, setAccPref] = useState(() => localStorage.getItem(ACC_KEY) ?? 'all');
   const [range, setRange] = useState<Range>(() => monthRange(today));
@@ -77,7 +71,6 @@ export default function App() {
     r.setProperty('--accent', theme.accent);
   }, [theme]);
 
-  const summary = useMemo(() => summarizeMonth(month, data.members, data.expenses, data.payments), [month, data.members, data.expenses, data.payments]);
 
   if (!data.session) return <><Login />{toast && <ToastView text={toast.text} canUndo={!!toast.undo} onUndo={undo} onClose={dismissToast} />}</>;
 
@@ -87,14 +80,14 @@ export default function App() {
     window.scrollTo(0, 0);
   };
   const nav: Nav = {
-    month, today, go, setMonth, acc, setAcc, range,
+    today, go, acc, setAcc, range,
     openAdd: () => setSheet({ kind: 'add' }),
     openEdit: (groupId, id) => setSheet({ kind: 'edit', groupId, id }),
     openDetail: (groupId, id) => setSheet({ kind: 'detail', groupId, id }),
   };
   const activeCount = data.members.filter((m) => m.status === 'active').length;
-  // Inicio, Gastos y Saldos muestran todas las cuentas; Presupuesto, la cuenta abierta.
-  const allAccounts = screen === 'inicio' || screen === 'gastos' || screen === 'saldos';
+  // Inicio, Gastos y Saldos muestran todas las cuentas.
+  const allAccounts = screen !== 'ajustes';
   const filtered = acc !== 'all' ? byId.get(acc) : undefined;
   const scopeLabel = filtered
     ? `${filtered.g.groupName} · ${filtered.g.members.filter((m) => m.status === 'active').length} personas`
@@ -115,9 +108,6 @@ export default function App() {
             <Icon name={t.icon} />{t.name}
           </button>
         ))}
-        <button className="nav-btn" aria-current={screen === 'ajustes' ? 'page' : undefined} onClick={() => go('ajustes')}>
-          <Icon name="gear" />Ajustes
-        </button>
         <button className="add-big" onClick={nav.openAdd}><Icon name="plus" />Agregar gasto</button>
       </nav>
 
@@ -125,16 +115,11 @@ export default function App() {
         <div className="page">
           <header className="topbar">
             <div>
-              {/* La cuenta abierta (la de Presupuesto) se cambia solo en Ajustes. */}
-              <div className="kicker">{allAccounts ? scopeLabel : screen === 'ajustes' ? (data.session?.name ?? '') : data.groupName}</div>
+              <div className="kicker">{allAccounts ? scopeLabel : (data.session?.name ?? '')}</div>
               <h1>{TITLES[screen]}</h1>
             </div>
             <div className="topbar-actions">
-              {screen === 'presupuesto' && <MonthPicker month={month} today={today} onChange={setMonth} />}
               {canFilter && <FilterButton count={filterCount} onClick={() => setShowFilters(true)} />}
-              {screen !== 'ajustes' && (
-                <button className="icon-btn mobile-only" onClick={() => go('ajustes')} aria-label="Ajustes"><Icon name="gear" size={18} /></button>
-              )}
             </div>
           </header>
 
@@ -142,9 +127,8 @@ export default function App() {
 
           {screen === 'inicio' && <Home nav={nav} />}
           {screen === 'gastos' && <Expenses nav={nav} />}
-          {screen === 'presupuesto' && <Budget nav={nav} summary={summary} />}
           {screen === 'saldos' && <Balances nav={nav} />}
-          {screen === 'ajustes' && <Settings />}
+          {screen === 'ajustes' && <Settings today={today} />}
 
           {data.sample && <p className="foot-note">Datos de ejemplo · puedes borrarlos en Ajustes</p>}
         </div>
