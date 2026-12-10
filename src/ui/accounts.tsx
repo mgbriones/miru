@@ -83,3 +83,11 @@ export function paidBy(a: Acc, memberId: string, payer: string): boolean {
   const m = a.g.members.find((x) => x.id === memberId);
   return !!m && personKey(a.g.groupId, m) === payer;
 }
+
+/** Cuántos movimientos (gastos y pagos) hay en esas cuentas, fechas y pagador; lo mismo que muestra Gastos. */
+export function countMovements(scope: Acc[], range: { from: string; to: string }, payer: string): number {
+  const inRange = (d: string) => d >= range.from && d <= range.to;
+  return scope.reduce((t, a) =>
+    t + a.g.expenses.filter((e) => inRange(e.date) && (payer === 'all' || paidBy(a, e.payerId, payer))).length
+      + a.g.payments.filter((p) => inRange(p.date) && (payer === 'all' || paidBy(a, p.fromId, payer))).length, 0);
+}

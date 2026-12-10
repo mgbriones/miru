@@ -350,3 +350,21 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 /* Los campos de fecha tienen un ancho mínimo propio del navegador: en el celular se salían del borde. */
 .date-input { width: 100%; min-width: 0; box-sizing: border-box; padding-left: 10px; padding-right: 8px; }
 .date-input::-webkit-date-and-time-value { text-align: left; }
+
+/* Panel de filtros (opción B): tarjetas de cuenta, selector de fechas y caras */
+.fs-section { display: flex; flex-direction: column; gap: 8px; }
+.fs-label { font-size: 13px; font-weight: 700; color: var(--muted); }
+.fs-clear { align-self: flex-end; margin: -10px 0 -8px; }
+.acc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.acc-tile { min-height: 64px; border: 2px solid var(--line); border-radius: 16px; background: #fff; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 8px 12px; text-align: left; font-size: 14px; font-weight: 800; min-width: 0; }
+.acc-tile-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-dot { width: 12px; height: 12px; border-radius: 6px; flex: none; }
+.seg.seg-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fs-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.face-picks { display: flex; gap: 14px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; }
+.face-picks::-webkit-scrollbar { display: none; }
+.face-pick { flex: none; width: 62px; border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ink); text-align: center; overflow-wrap: anywhere; }
+.face-pick > .avatar, .face-all { box-shadow: 0 0 0 3px transparent; transition: box-shadow 0.12s; }
+.face-pick[aria-pressed='true'] > .avatar, .face-pick[aria-pressed='true'] > .face-all { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--primary); }
+.face-all { width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; }
+.fs-result { height: 48px; border-radius: 14px; background: #f6f5f1; display: grid; place-items: center; font-size: 14px; font-weight: 700; color: #4a4d53; }

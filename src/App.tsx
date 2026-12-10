@@ -12,7 +12,7 @@ import { Settings } from './ui/screens/Settings';
 import { AddExpense } from './ui/sheets/AddExpense';
 import { InvitacionesRecibidas } from './ui/Invitaciones';
 import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
-import { inScope, payersOf, useAccounts } from './ui/accounts';
+import { countMovements, inScope, payersOf, useAccounts } from './ui/accounts';
 import { ALL_TIME, FilterButton, FilterSheet, isDefaultRange, type Range } from './ui/Filters';
 
 export type Screen = 'inicio' | 'gastos' | 'saldos' | 'ajustes';
@@ -169,6 +169,7 @@ export default function App() {
           accs={accs} acc={acc} onAcc={setAcc} today={today}
           range={withDates ? range : undefined} onRange={withDates ? setRange : undefined}
           payers={screen === 'gastos' ? payers : undefined} payer={payer} onPayer={setPayer}
+          results={withDates ? countMovements(inScope(accs, acc), range, screen === 'gastos' ? payer : 'all') : undefined}
           onClose={() => setShowFilters(false)}
         />
       )}
