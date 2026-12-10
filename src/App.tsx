@@ -12,7 +12,7 @@ import { Settings } from './ui/screens/Settings';
 import { AddExpense } from './ui/sheets/AddExpense';
 import { InvitacionesRecibidas } from './ui/Invitaciones';
 import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
-import { useAccounts } from './ui/accounts';
+import { inScope, payersOf, useAccounts } from './ui/accounts';
 import { ALL_TIME, FilterButton, FilterSheet, isDefaultRange, type Range } from './ui/Filters';
 
 export type Screen = 'inicio' | 'gastos' | 'saldos' | 'ajustes';
@@ -38,6 +38,8 @@ export interface Nav {
   setAcc: (id: string) => void;
   /** Fechas de Gastos y del resumen de Saldos (por defecto, todo el historial). */
   range: Range;
+  /** Gastos: quién pagó ("all" = cualquiera); es la clave de payersOf. */
+  payer: string;
   openAdd: () => void;
   openEdit: (groupId: string, id: string) => void;
   openDetail: (groupId: string, id: string) => void;
@@ -55,9 +57,13 @@ export default function App() {
   const [accPref, setAccPref] = useState(() => localStorage.getItem(ACC_KEY) ?? 'all');
   const [range, setRange] = useState<Range>(ALL_TIME);
   const [showFilters, setShowFilters] = useState(false);
+  const [payerPref, setPayer] = useState('all');
   // Si la cuenta guardada ya no está (te saliste del grupo), se vuelve a "todas".
   const acc = accPref !== 'all' && byId.has(accPref) ? accPref : 'all';
   const setAcc = (id: string) => { setAccPref(id); localStorage.setItem(ACC_KEY, id); };
+  // Quién pagó: solo personas de las cuentas que se están viendo; si la elegida ya no está, vuelve a "todos".
+  const payers = payersOf(inScope(accs, acc));
+  const payer = payerPref !== 'all' && payers.some((p) => p.key === payerPref) ? payerPref : 'all';
 
   // Marca de tiempo cuando la app se ve con datos: sirve para medir cuánto demora en abrir.
   useEffect(() => { if (data.session) performance.mark('miru:lista'); }, [data.session]);
@@ -84,7 +90,7 @@ export default function App() {
     window.scrollTo(0, 0);
   };
   const nav: Nav = {
-    today, go, acc, setAcc, range,
+    today, go, acc, setAcc, range, payer,
     openAdd: () => setSheet({ kind: 'add' }),
     openEdit: (groupId, id) => setSheet({ kind: 'edit', groupId, id }),
     openDetail: (groupId, id) => setSheet({ kind: 'detail', groupId, id }),
@@ -97,7 +103,7 @@ export default function App() {
     ? `${filtered.g.groupName} · ${filtered.g.members.filter((m) => m.status === 'active').length} personas`
     : multi ? `Todas tus cuentas · ${accs.length} cuentas` : `${data.groupName} · ${activeCount} personas`;
   const withDates = screen === 'gastos' || screen === 'saldos';
-  const filterCount = (acc !== 'all' ? 1 : 0) + (withDates && !isDefaultRange(range) ? 1 : 0);
+  const filterCount = (acc !== 'all' ? 1 : 0) + (withDates && !isDefaultRange(range) ? 1 : 0) + (screen === 'gastos' && payer !== 'all' ? 1 : 0);
   const canFilter = allAccounts && (multi || withDates);
 
   return (
@@ -161,7 +167,9 @@ export default function App() {
       {showFilters && (
         <FilterSheet
           accs={accs} acc={acc} onAcc={setAcc} today={today}
-          range={withDates ? range : undefined} onRange={withDates ? setRange : undefined} onClose={() => setShowFilters(false)}
+          range={withDates ? range : undefined} onRange={withDates ? setRange : undefined}
+          payers={screen === 'gastos' ? payers : undefined} payer={payer} onPayer={setPayer}
+          onClose={() => setShowFilters(false)}
         />
       )}
       {toast && <ToastView text={toast.text} canUndo={!!toast.undo} onUndo={undo} onClose={dismissToast} />}
