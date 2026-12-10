@@ -113,7 +113,7 @@ export function Balances({ nav }: { nav: Nav }) {
       </div>
 
       <div className="stack">
-        <TuMes today={nav.today} />
+        <TuMes today={nav.today} onMonthly={() => nav.go('mes')} />
       </div>
 
       {marking && <MarkPayment p={marking} accNames={marking.parts.filter((x) => x.net !== 0).map((x) => byId.get(x.groupId)?.g.groupName ?? '')} onConfirm={(v) => register(marking, v)} onClose={() => setMarking(null)} />}

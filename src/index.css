@@ -407,3 +407,48 @@ textarea.input { height: auto; min-height: 150px; padding: 12px 14px; line-heigh
 .tu-mes-toggle { border: 0; background: transparent; padding: 0; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 800; color: var(--accent); }
 .tu-mes-cats { margin-top: -6px; }
 .tu-mes-cats .row:first-child { border-top: 0; }
+
+/* Mes a mes */
+.monthly { display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
+.monthly-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip-btn { height: 38px; padding: 0 12px 0 8px; border-radius: 19px; border: 1px solid var(--line); background: #fff; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--ink); }
+.chip-btn[aria-pressed='true'] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, #fff); }
+.chip-faces { display: inline-flex; }
+.chip-faces .avatar { width: 26px; height: 26px; font-size: 11px; border: 2px solid #fff; }
+.chip-faces .avatar + .avatar { margin-left: -8px; }
+.mc-label { font-size: 13px; font-weight: 700; color: var(--muted); }
+.mc-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 2px; }
+.mc-big strong { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.mc-big span { font-size: 13px; font-weight: 800; }
+.mc-sub { font-size: 12px; font-weight: 600; color: var(--muted); min-height: 17px; }
+.mc-plot { position: relative; margin-top: 14px; }
+.mc-avg { position: absolute; left: 0; right: 0; border-top: 1.5px dashed #b9b6ad; pointer-events: none; z-index: 1; }
+.mc-cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; align-items: end; height: 194px; }
+.mc-col { height: 100%; border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; color: var(--faint); position: relative; z-index: 2; }
+.mc-val { font-size: 10px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.mc-bar { width: 100%; border-radius: 6px 6px 3px 3px; background: #d9d6ce; transition: height 0.2s; }
+.mc-col.cur .mc-bar { background: repeating-linear-gradient(135deg, #d9d6ce 0 4px, #ebe9e2 4px 8px); }
+.mc-col.on { color: var(--ink); }
+.mc-col.on .mc-bar { background: var(--primary); }
+.mc-col.on.cur .mc-bar { background: repeating-linear-gradient(135deg, var(--primary) 0 4px, color-mix(in srgb, var(--primary) 70%, #fff) 4px 8px); }
+.mc-letter { width: 100%; text-align: center; font-size: 11px; font-weight: 600; border-top: 1px solid var(--line); padding-top: 6px; height: 17px; }
+.mc-col.on .mc-letter { font-weight: 800; }
+.mc-year { font-size: 9px; font-weight: 800; height: 11px; margin-top: -4px; }
+.mc-col:hover .mc-bar { filter: brightness(0.95); }
+.mc-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--faint); }
+.mc-legend { display: inline-flex; align-items: center; gap: 6px; }
+.mc-legend span { width: 16px; border-top: 1.5px dashed #b9b6ad; }
+.month-cats { display: flex; flex-direction: column; gap: 10px; }
+.mc-stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.mc-cat { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+.mc-cat-name { flex: 1; min-width: 0; }
+.fs-row { display: flex; justify-content: space-between; align-items: center; }
+.fs-section > .hint { font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.4; }
+.month-link { border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 10px 14px; display: flex; align-items: center; gap: 14px; text-align: left; color: var(--ink); }
+.month-link-bars { display: flex; align-items: flex-end; gap: 4px; height: 34px; }
+.month-link-bars span { width: 9px; border-radius: 3px; background: #d9d6ce; }
+.month-link-bars span:last-child { background: var(--primary); }
+.month-link-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.month-link-txt strong { font-size: 14px; font-weight: 800; }
+.month-link-txt span { font-size: 12px; color: var(--muted); }
+.back-btn { margin-left: -10px; }

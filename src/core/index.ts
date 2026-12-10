@@ -8,3 +8,4 @@ export * from './members';
 export * from './quickAdd';
 export * from './accounts';
 export * from './receipt';
+export * from './monthly';
