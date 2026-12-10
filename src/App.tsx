@@ -98,10 +98,6 @@ export default function App() {
   const activeCount = data.members.filter((m) => m.status === 'active').length;
   // Inicio, Gastos y Saldos muestran todas las cuentas.
   const allAccounts = screen !== 'ajustes';
-  const filtered = acc !== 'all' ? byId.get(acc) : undefined;
-  const scopeLabel = filtered
-    ? `${filtered.g.groupName} · ${filtered.g.members.filter((m) => m.status === 'active').length} personas`
-    : multi ? `Todas tus cuentas · ${accs.length} cuentas` : `${data.groupName} · ${activeCount} personas`;
   const withDates = screen === 'gastos' || screen === 'saldos';
   const filterCount = (acc !== 'all' ? 1 : 0) + (withDates && !isDefaultRange(range) ? 1 : 0) + (screen === 'gastos' && payer !== 'all' ? 1 : 0);
   const canFilter = allAccounts && (multi || withDates);
@@ -125,7 +121,6 @@ export default function App() {
         <div className="page">
           <header className="topbar">
             <div>
-              <div className="kicker">{allAccounts ? scopeLabel : (data.session?.name ?? '')}</div>
               <h1>{TITLES[screen]}</h1>
             </div>
             <div className="topbar-actions">
