@@ -1,8 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clp } from '../core';
+import { Splash } from '../ui/Splash';
 import { initialData, type AppData } from './appData';
-import { getDb } from './db/client';
-import { loadData, saveChanges } from './db/repo';
+
+/** La base local (PGlite, varios MB) se carga solo en el modo local: con Supabase nunca se descarga. */
+const localDb = async () => {
+  const [{ getDb }, repo] = await Promise.all([import('./db/client'), import('./db/repo')]);
+  return { db: await getDb(), ...repo };
+};
 
 /**
  * Estado de la app en memoria, respaldado por la base local (PGlite).
@@ -56,7 +61,7 @@ export interface Backend {
 
 const localBackend: Backend = {
   mode: 'local',
-  save: async (prev, next) => saveChanges(await getDb(), prev, next),
+  save: async (prev, next) => { const { db, saveChanges } = await localDb(); await saveChanges(db, prev, next); },
 };
 
 interface Store {
@@ -101,7 +106,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const db = await getDb();
+        const { db, loadData, saveChanges } = await localDb();
         let data = await loadData(db);
         if (!data) {
           data = initialData();
@@ -116,7 +121,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
-  if (boot.state === 'loading') return <div className="boot">Cargando Miru…</div>;
+  if (boot.state === 'loading') return <Splash text="Abriendo tus cuentas…" />;
   if (boot.state === 'error') return <div className="boot" role="alert">No se pudo abrir la base de datos local: {boot.message}</div>;
   return <ReadyStore initial={[boot.data]} currentId={boot.data.groupId} backend={localBackend}>{children}</ReadyStore>;
 }

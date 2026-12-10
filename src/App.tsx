@@ -59,6 +59,9 @@ export default function App() {
   const acc = accPref !== 'all' && byId.has(accPref) ? accPref : 'all';
   const setAcc = (id: string) => { setAccPref(id); localStorage.setItem(ACC_KEY, id); };
 
+  // Marca de tiempo cuando la app se ve con datos: sirve para medir cuánto demora en abrir.
+  useEffect(() => { if (data.session) performance.mark('miru:lista'); }, [data.session]);
+
   useEffect(() => {
     const onHash = () => setScreen(screenFromHash());
     window.addEventListener('hashchange', onHash);

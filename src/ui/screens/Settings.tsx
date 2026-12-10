@@ -5,9 +5,6 @@ import { useStore } from '../../data/store';
 import { Avatar, CatTile, Face, Sheet } from '../common';
 import { CHARACTERS } from '../characters';
 import { Icon } from '../Icon';
-import { getDb } from '../../data/db/client';
-import { exportSql } from '../../data/db/exportSql';
-import { tableCounts } from '../../data/db/repo';
 import { InvitePanel } from '../Invite';
 import { BuscarEInvitar } from '../Invitaciones';
 import { useAccounts } from '../accounts';
@@ -554,6 +551,7 @@ function DatabaseCard() {
     let alive = true;
     // Espera un momento a que termine de guardarse el último cambio.
     const t = window.setTimeout(async () => {
+      const [{ getDb }, { tableCounts }] = await Promise.all([import('../../data/db/client'), import('../../data/db/repo')]);
       const c = await tableCounts(await getDb());
       if (alive) setCounts(c);
     }, 300);
@@ -561,6 +559,7 @@ function DatabaseCard() {
   }, [data]);
 
   const download = async () => {
+    const [{ getDb }, { exportSql }] = await Promise.all([import('../../data/db/client'), import('../../data/db/exportSql')]);
     const sql = await exportSql(await getDb());
     const url = URL.createObjectURL(new Blob([sql], { type: 'text/plain' }));
     const a = document.createElement('a');
