@@ -9,13 +9,14 @@ import { Home } from './ui/screens/Home';
 import { Expenses } from './ui/screens/Expenses';
 import { Balances } from './ui/screens/Balances';
 import { Settings } from './ui/screens/Settings';
+import { Monthly } from './ui/screens/Monthly';
 import { AddExpense } from './ui/sheets/AddExpense';
 import { InvitacionesRecibidas } from './ui/Invitaciones';
 import { ExpenseDetail } from './ui/sheets/ExpenseDetail';
 import { countMovements, inScope, payersOf, useAccounts } from './ui/accounts';
-import { ALL_TIME, FilterButton, FilterSheet, isDefaultRange, type Range } from './ui/Filters';
+import { ALL_TIME, FilterButton, FilterSheet, isDefaultRange, monthRange, type Range } from './ui/Filters';
 
-export type Screen = 'inicio' | 'gastos' | 'saldos' | 'ajustes';
+export type Screen = 'inicio' | 'gastos' | 'saldos' | 'ajustes' | 'mes';
 
 const TABS: { id: Screen; name: string; icon: string }[] = [
   { id: 'inicio', name: 'Inicio', icon: 'home' },
@@ -23,7 +24,9 @@ const TABS: { id: Screen; name: string; icon: string }[] = [
   { id: 'saldos', name: 'Saldos', icon: 'scale' },
   { id: 'ajustes', name: 'Ajustes', icon: 'gear' },
 ];
-const TITLES: Record<Screen, string> = { inicio: 'Inicio', gastos: 'Gastos', saldos: 'Saldos', ajustes: 'Ajustes' };
+const TITLES: Record<Screen, string> = { inicio: 'Inicio', gastos: 'Gastos', saldos: 'Saldos', ajustes: 'Ajustes', mes: 'Mes a mes' };
+/** Mes a mes se abre desde Saldos: esa pestaña queda marcada. */
+const tabOf = (s: Screen): Screen => (s === 'mes' ? 'saldos' : s);
 
 const screenFromHash = (): Screen => {
   const h = window.location.hash.replace('#/', '') as Screen;
@@ -43,6 +46,8 @@ export interface Nav {
   openAdd: () => void;
   openEdit: (groupId: string, id: string) => void;
   openDetail: (groupId: string, id: string) => void;
+  /** Abre Gastos con ese mes (AAAA-MM) y esa cuenta. */
+  showMonth: (month: string, acc: string) => void;
 }
 
 const ACC_KEY = 'miru:filtro-cuenta';
@@ -94,10 +99,11 @@ export default function App() {
     openAdd: () => setSheet({ kind: 'add' }),
     openEdit: (groupId, id) => setSheet({ kind: 'edit', groupId, id }),
     openDetail: (groupId, id) => setSheet({ kind: 'detail', groupId, id }),
+    showMonth: (month, accId) => { setRange(monthRange(month + '-01')); setAcc(accId); setPayer('all'); go('gastos'); },
   };
   const activeCount = data.members.filter((m) => m.status === 'active').length;
   // Inicio, Gastos y Saldos muestran todas las cuentas.
-  const allAccounts = screen !== 'ajustes';
+  const allAccounts = screen !== 'ajustes' && screen !== 'mes';
   // Fechas solo en Gastos: Saldos muestra lo pendiente de todo el historial y el mes en curso.
   const withDates = screen === 'gastos';
   const filterCount = (acc !== 'all' ? 1 : 0) + (withDates && !isDefaultRange(range) ? 1 : 0) + (screen === 'gastos' && payer !== 'all' ? 1 : 0);
@@ -111,7 +117,7 @@ export default function App() {
           <span><strong>Miru</strong><span>{multi ? `${accs.length} cuentas` : `${data.groupName} · ${activeCount} personas`}</span></span>
         </div>
         {TABS.map((t) => (
-          <button key={t.id} className="nav-btn" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+          <button key={t.id} className="nav-btn" aria-current={tabOf(screen) === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
             <Icon name={t.icon} />{t.name}
           </button>
         ))}
@@ -121,7 +127,8 @@ export default function App() {
       <main className="main">
         <div className="page">
           <header className="topbar">
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              {screen === 'mes' && <button className="icon-btn back-btn" onClick={() => go('saldos')} aria-label="Volver a Saldos"><Icon name="left" size={22} stroke={2.6} /></button>}
               <h1>{TITLES[screen]}</h1>
             </div>
             <div className="topbar-actions">
@@ -135,6 +142,7 @@ export default function App() {
           {screen === 'gastos' && <Expenses nav={nav} />}
           {screen === 'saldos' && <Balances nav={nav} />}
           {screen === 'ajustes' && <Settings />}
+          {screen === 'mes' && <Monthly nav={nav} />}
 
           {data.sample && <p className="foot-note">Datos de ejemplo · puedes borrarlos en Ajustes</p>}
         </div>
@@ -143,7 +151,7 @@ export default function App() {
       {/* Celular: dos pestañas, el botón de agregar al centro y dos pestañas más. */}
       <nav className="tabbar" aria-label="Secciones">
         {TABS.slice(0, 2).map((t) => (
-          <button key={t.id} className="tab" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+          <button key={t.id} className="tab" aria-current={tabOf(screen) === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
             <Icon name={t.icon} size={22} />{t.name}
           </button>
         ))}
@@ -151,7 +159,7 @@ export default function App() {
           <button className="tab-add" onClick={nav.openAdd} aria-label="Agregar gasto"><Icon name="plus" size={28} stroke={2.4} /></button>
         </span>
         {TABS.slice(2).map((t) => (
-          <button key={t.id} className="tab" aria-current={screen === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+          <button key={t.id} className="tab" aria-current={tabOf(screen) === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
             <Icon name={t.icon} size={22} />{t.name}
           </button>
         ))}

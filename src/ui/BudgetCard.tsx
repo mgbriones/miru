@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { clp, daysInMonth, formatTyping, monthName, perDay, summarizeMonth, toAmount, type Category } from '../core';
+import { clp, closedAverage, daysInMonth, formatTyping, lastMonths, monthName, monthlySpend, perDay, summarizeMonth, toAmount, type Category } from '../core';
 import { useStore } from '../data/store';
 import { CatTile } from './common';
 import { Icon } from './Icon';
@@ -27,7 +27,7 @@ function monthTotals(groups: ReturnType<typeof useStore>['groups'], month: strin
  * Tu mes: lo que gastaron en total, tu parte y tu presupuesto (uno solo para todas tus cuentas, que solo
  * ves tú). El presupuesto se cambia con el lápiz junto al monto. "En qué se va tu plata" va plegado.
  */
-export function TuMes({ today }: { today: string }) {
+export function TuMes({ today, onMonthly }: { today: string; onMonthly?: () => void }) {
   const { groups, budget, setBudget } = useStore();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -44,6 +44,10 @@ export function TuMes({ today }: { today: string }) {
   const barColor = pct > 100 ? 'var(--bad)' : pct > 85 ? '#e08a00' : 'var(--primary)';
   const monthTitle = monthName(month)[0].toUpperCase() + monthName(month).slice(1);
   const maxCat = now.byCat[0]?.v ?? 1;
+  // Adelanto de "Mes a mes": tu parte en los últimos 6 meses y el promedio de los 12.
+  const year = monthlySpend(groups.map((g) => ({ groupId: g.groupId, expenses: g.expenses })), lastMonths(today), (gid, m) => groups.find((g) => g.groupId === gid)?.meId === m);
+  const spark = year.slice(-6);
+  const sparkMax = Math.max(1, ...spark.map((r) => r.total));
 
   const open = () => { setEditing(true); setDraft(has ? String(budget) : ''); setError(''); };
   const save = () => {
@@ -92,6 +96,19 @@ export function TuMes({ today }: { today: string }) {
         </div>
       ) : (
         <button className="btn block" onClick={open}><Icon name="plus" size={18} />Define tu presupuesto del mes</button>
+      )}
+
+      {onMonthly && (
+        <button type="button" className="month-link" onClick={onMonthly}>
+          <span className="month-link-bars" aria-hidden="true">
+            {spark.map((r) => <span key={r.month} style={{ height: Math.max(4, Math.round((r.total / sparkMax) * 34)) }} />)}
+          </span>
+          <span className="month-link-txt">
+            <strong>Mes a mes</strong>
+            <span>Promedio {clp(closedAverage(year))} · últimos 12 meses</span>
+          </span>
+          <Icon name="right" size={18} stroke={2.6} />
+        </button>
       )}
 
       <button type="button" className="tu-mes-toggle" onClick={() => setCats((c) => !c)} aria-expanded={cats}>
