@@ -82,7 +82,7 @@ export default function App() {
   }, [theme]);
 
 
-  if (!data.session) return <><Login />{toast && <ToastView text={toast.text} canUndo={!!toast.undo} onUndo={undo} onClose={dismissToast} />}</>;
+  if (!data.session) return <><Login />{toast && <ToastView text={toast.text} canUndo={!!(toast.undo || toast.undoFn)} onUndo={undo} onClose={dismissToast} />}</>;
 
   const go = (s: Screen) => {
     window.location.hash = '/' + s;
@@ -98,7 +98,8 @@ export default function App() {
   const activeCount = data.members.filter((m) => m.status === 'active').length;
   // Inicio, Gastos y Saldos muestran todas las cuentas.
   const allAccounts = screen !== 'ajustes';
-  const withDates = screen === 'gastos' || screen === 'saldos';
+  // Fechas solo en Gastos: Saldos muestra lo pendiente de todo el historial y el mes en curso.
+  const withDates = screen === 'gastos';
   const filterCount = (acc !== 'all' ? 1 : 0) + (withDates && !isDefaultRange(range) ? 1 : 0) + (screen === 'gastos' && payer !== 'all' ? 1 : 0);
   const canFilter = allAccounts && (multi || withDates);
 
@@ -168,7 +169,7 @@ export default function App() {
           onClose={() => setShowFilters(false)}
         />
       )}
-      {toast && <ToastView text={toast.text} canUndo={!!toast.undo} onUndo={undo} onClose={dismissToast} />}
+      {toast && <ToastView text={toast.text} canUndo={!!(toast.undo || toast.undoFn)} onUndo={undo} onClose={dismissToast} />}
     </div>
   );
 }

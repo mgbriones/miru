@@ -19,6 +19,8 @@ export interface Toast {
   text: string;
   /** Qué volver atrás al tocar Deshacer, y en qué cuenta. */
   undo?: { groupId: string; patch: Partial<AppData> };
+  /** Deshacer a medida (por ejemplo, un pago anotado en varias cuentas a la vez). */
+  undoFn?: () => void;
 }
 
 /** Dónde se guardan los datos: la base local del navegador o Supabase. */
@@ -91,6 +93,8 @@ interface Store {
   updateGroup: (groupId: string, fn: (d: AppData) => AppData, toast?: string, undoable?: boolean) => void;
   toast: Toast | null;
   notify: (text: string) => void;
+  /** Aviso con Deshacer que corre `onUndo`. */
+  notifyUndo: (text: string, onUndo: () => void) => void;
   undo: () => void;
   dismissToast: () => void;
 }
@@ -147,7 +151,7 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
   const show = useCallback((t: Omit<Toast, 'id'>) => {
     window.clearTimeout(timer.current);
     setToast({ ...t, id: Date.now() });
-    timer.current = window.setTimeout(() => setToast(null), t.undo ? 7000 : 3500);
+    timer.current = window.setTimeout(() => setToast(null), t.undo || t.undoFn ? 7000 : 3500);
   }, []);
 
   const replaceAll = useCallback((fresh: AppData[]) => {
@@ -248,9 +252,12 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
   const theme = themePref ?? data.theme;
 
   const undo = useCallback(() => {
-    if (!toast?.undo) return;
-    const { groupId, patch } = toast.undo;
-    setAll((list) => list.map((g) => (g.groupId === groupId ? { ...g, ...patch } : g)));
+    if (toast?.undoFn) {
+      toast.undoFn();
+    } else if (toast?.undo) {
+      const { groupId, patch } = toast.undo;
+      setAll((list) => list.map((g) => (g.groupId === groupId ? { ...g, ...patch } : g)));
+    } else return;
     window.clearTimeout(timer.current);
     setToast(null);
   }, [toast]);
@@ -272,6 +279,7 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
     updateGroup,
     toast,
     notify: (text) => show({ text }),
+    notifyUndo: (text, onUndo) => show({ text, undoFn: onUndo }),
     undo,
     dismissToast: () => setToast(null),
   }), [perfil, data, setCurrent, setBudget, theme, setTheme, all, update, updateGroup, toast, show, undo, backend]);
