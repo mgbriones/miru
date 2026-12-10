@@ -1,7 +1,6 @@
 import { dayKey, daysInMonth, monthName, parseDay, shiftMonth } from '../core';
 import type { Acc, Payer } from './accounts';
-import { useState, type ReactNode } from 'react';
-import { Face, Sheet } from './common';
+import { Sheet } from './common';
 import { Icon } from './Icon';
 
 export interface Range {
@@ -82,100 +81,55 @@ interface SheetProps {
   onClose: () => void;
 }
 
-/** Una opción de una lista: su nombre, algo a la izquierda (color, cara) y un ✓ si está elegida. */
-function Option({ on, onClick, lead, children }: { on: boolean; onClick: () => void; lead?: ReactNode; children: ReactNode }) {
-  return (
-    <button type="button" className="filter-option" aria-pressed={on} onClick={onClick}>
-      {lead}
-      <span style={{ flex: 1 }}>{children}</span>
-      {on && <Icon name="check" size={16} stroke={2.6} />}
-    </button>
-  );
-}
-
-/**
- * Panel de filtros: cada filtro es una fila con lo elegido que se abre al tocarla (una a la vez).
- * Cuenta siempre; fechas en Gastos y Saldos; quién pagó solo en Gastos. Todo se aplica al tocarlo.
- */
+/** Panel de filtros: cuenta; en Gastos y Saldos, fechas; en Gastos, quién pagó. */
 export function FilterSheet({ accs, acc, onAcc, range, onRange, payers, payer = 'all', onPayer, today, onClose }: SheetProps) {
-  const [open, setOpen] = useState<'cuenta' | 'fechas' | 'pago' | null>(null);
-  const [custom, setCustom] = useState(false);
-  const toggle = (k: 'cuenta' | 'fechas' | 'pago') => setOpen((o) => (o === k ? null : k));
-  const onlyAccount = !range && !payers;
-  // Sin fechas ni pagador (Inicio), elegir la cuenta ya cierra el panel; si no, cierra solo esa fila.
-  const pickAcc = (id: string) => { onAcc(id); if (onlyAccount) onClose(); else setOpen(null); };
-  const accName = acc === 'all' ? 'Todas las cuentas' : accs.find((a) => a.g.groupId === acc)?.g.groupName ?? 'Todas las cuentas';
-  const ps = range ? presets(today) : [];
-  const preset = range ? ps.find((p) => p.range.from === range.from && p.range.to === range.to) : undefined;
-  const payerName = payer === 'all' ? 'Cualquiera' : payers?.find((p) => p.key === payer)?.name ?? 'Cualquiera';
-  const dot = (color: string) => <span className="filter-dot" style={{ background: color }} />;
-
+  // Los filtros se aplican al tocarlos. Sin fechas (Inicio), elegir la cuenta ya cierra el panel.
+  const pickAcc = (id: string) => { onAcc(id); if (!range && !payers) onClose(); };
   return (
-    <Sheet title={onlyAccount ? 'Filtrar por cuenta' : 'Filtrar movimientos'} label="Filtros" onClose={onClose}>
-      <div className="filter-list">
-        {accs.length > 1 && (
-          <div className="filter-group">
-            <button type="button" className="filter-row" aria-expanded={open === 'cuenta' || onlyAccount} onClick={() => !onlyAccount && toggle('cuenta')}>
-              <span className="row-main"><span>Cuenta</span><strong>{accName}</strong></span>
-              {!onlyAccount && <Icon name={open === 'cuenta' ? 'up' : 'down'} size={18} />}
-            </button>
-            {(open === 'cuenta' || onlyAccount) && (
-              <div className="filter-options">
-                <Option on={acc === 'all'} onClick={() => pickAcc('all')}>Todas las cuentas</Option>
-                {accs.map((a) => (
-                  <Option key={a.g.groupId} on={acc === a.g.groupId} onClick={() => pickAcc(a.g.groupId)} lead={dot(a.color)}>{a.g.groupName}</Option>
-                ))}
-              </div>
-            )}
+    <Sheet title={range ? 'Filtrar movimientos' : 'Filtrar por cuenta'} label="Filtros" onClose={onClose}>
+      {accs.length > 1 && (
+        <div className="field">Cuenta
+          <div className="chips" style={{ flexWrap: 'wrap' }}>
+            <button className="chip" aria-pressed={acc === 'all'} onClick={() => pickAcc('all')}>Todas</button>
+            {accs.map((a) => (
+              <button key={a.g.groupId} className="chip" aria-pressed={acc === a.g.groupId} onClick={() => pickAcc(a.g.groupId)}>
+                <span style={{ width: 10, height: 10, borderRadius: 5, background: acc === a.g.groupId ? '#fff' : a.color }} />{a.g.groupName}
+              </button>
+            ))}
           </div>
-        )}
-
-        {range && onRange && (
-          <div className="filter-group">
-            <button type="button" className="filter-row" aria-expanded={open === 'fechas'} onClick={() => toggle('fechas')}>
-              <span className="row-main"><span>Fechas</span><strong>{rangeLabel(range)}</strong></span>
-              <Icon name={open === 'fechas' ? 'up' : 'down'} size={18} />
-            </button>
-            {open === 'fechas' && (
-              <div className="filter-options">
-                {ps.map((p) => (
-                  <Option key={p.name} on={!custom && preset?.name === p.name} onClick={() => { onRange(p.range); setCustom(false); setOpen(null); }}>{p.name}</Option>
-                ))}
-                <Option on={custom || !preset} onClick={() => setCustom(true)}>Elegir fechas</Option>
-                {(custom || !preset) && (
-                  <div style={{ display: 'flex', gap: 8, padding: '4px 4px 8px' }}>
-                    <label className="field" style={{ flex: 1, fontSize: 12 }}>Desde
-                      <input className="input" type="date" style={{ height: 42 }} value={range.from === OPEN_FROM ? '' : range.from} max={range.to === OPEN_TO ? undefined : range.to}
-                        onChange={(e) => e.target.value && onRange({ from: e.target.value, to: e.target.value > range.to ? e.target.value : range.to })} />
-                    </label>
-                    <label className="field" style={{ flex: 1, fontSize: 12 }}>Hasta
-                      <input className="input" type="date" style={{ height: 42 }} value={range.to === OPEN_TO ? '' : range.to} min={range.from === OPEN_FROM ? undefined : range.from}
-                        onChange={(e) => e.target.value && onRange({ from: e.target.value < range.from ? e.target.value : range.from, to: e.target.value })} />
-                    </label>
-                  </div>
-                )}
-              </div>
-            )}
+        </div>
+      )}
+      {range && onRange && (
+        <div className="field">Fechas
+          <div style={{ display: 'flex', gap: 8 }}>
+            <label className="field" style={{ flex: 1, fontSize: 12 }}>Desde
+              <input className="input" type="date" style={{ height: 42 }} value={range.from === OPEN_FROM ? '' : range.from} max={range.to === OPEN_TO ? undefined : range.to}
+                onChange={(e) => e.target.value && onRange({ from: e.target.value, to: e.target.value > range.to ? e.target.value : range.to })} />
+            </label>
+            <label className="field" style={{ flex: 1, fontSize: 12 }}>Hasta
+              <input className="input" type="date" style={{ height: 42 }} value={range.to === OPEN_TO ? '' : range.to} min={range.from === OPEN_FROM ? undefined : range.from}
+                onChange={(e) => e.target.value && onRange({ from: e.target.value < range.from ? e.target.value : range.from, to: e.target.value })} />
+            </label>
           </div>
-        )}
-
-        {payers && onPayer && (
-          <div className="filter-group">
-            <button type="button" className="filter-row" aria-expanded={open === 'pago'} onClick={() => toggle('pago')}>
-              <span className="row-main"><span>Quién pagó</span><strong>{payerName}</strong></span>
-              <Icon name={open === 'pago' ? 'up' : 'down'} size={18} />
-            </button>
-            {open === 'pago' && (
-              <div className="filter-options">
-                <Option on={payer === 'all'} onClick={() => { onPayer('all'); setOpen(null); }}>Cualquiera</Option>
-                {payers.map((p) => (
-                  <Option key={p.key} on={payer === p.key} onClick={() => { onPayer(p.key); setOpen(null); }} lead={<Face name={p.name} color={p.color} avatar={p.avatar} size="sm" />}>{p.name}</Option>
-                ))}
-              </div>
-            )}
+          <div className="chips no-bar">
+            {presets(today).map((p) => (
+              <button key={p.name} className="chip" aria-pressed={range.from === p.range.from && range.to === p.range.to} onClick={() => onRange(p.range)}>{p.name}</button>
+            ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
+      {payers && onPayer && payers.length > 1 && (
+        <div className="field">Quién pagó
+          <div className="chips" style={{ flexWrap: 'wrap' }}>
+            <button className="chip" aria-pressed={payer === 'all'} onClick={() => onPayer('all')}>Cualquiera</button>
+            {payers.map((p) => (
+              <button key={p.key} className="chip" aria-pressed={payer === p.key} onClick={() => onPayer(p.key)}>
+                <span style={{ width: 10, height: 10, borderRadius: 5, background: payer === p.key ? '#fff' : p.color }} />{p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </Sheet>
   );
 }
