@@ -4,6 +4,7 @@ import { newId } from '../../data/appData';
 import { useStore } from '../../data/store';
 import { AccTag, inScope, useAccounts } from '../accounts';
 import { Icon } from '../Icon';
+import { BudgetCard } from '../BudgetCard';
 import { Face } from '../common';
 import { isDefaultRange, rangeLabel } from '../Filters';
 
@@ -62,6 +63,7 @@ export function Balances({ nav }: { nav: Nav }) {
   };
 
   return (
+    <div className="stack">
     <div className="grid-2">
       <div className="stack">
         <section className="card range-summary" aria-label="Resumen de saldos">
@@ -116,6 +118,12 @@ export function Balances({ nav }: { nav: Nav }) {
         })}
         {!people.length && <div className="empty">Están a mano con todos.</div>}
       </section>
+    </div>
+
+    {/* Tu presupuesto del mes y en qué se va tu plata, debajo de los saldos. */}
+    <div className="grid-2 cols">
+      <BudgetCard today={nav.today} />
+    </div>
     </div>
   );
 }

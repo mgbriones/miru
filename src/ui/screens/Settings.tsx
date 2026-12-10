@@ -8,14 +8,13 @@ import { Icon } from '../Icon';
 import { InvitePanel } from '../Invite';
 import { BuscarEInvitar } from '../Invitaciones';
 import { useAccounts } from '../accounts';
-import { BudgetCard } from '../BudgetCard';
 import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
 
 /**
- * Ajustes en dos partes: lo general (tu perfil, presupuesto, apariencia, administración), que vale
+ * Ajustes en dos partes: lo general (tu perfil, apariencia, administración), que vale
  * para todas tus cuentas, y lo de una cuenta, que se elige con sus pestañas.
  */
-export function Settings({ today }: { today: string }) {
+export function Settings() {
   const { data, mode, notify, admin, theme, setTheme, groups } = useStore();
   const me = data.members.find((m) => m.id === data.meId);
   const remoto = mode === 'remote';
@@ -25,8 +24,6 @@ export function Settings({ today }: { today: string }) {
       <h2 className="settings-head">General<span>Vale para todas tus cuentas</span></h2>
       <div className="grid-2 cols">
         <ProfileCard me={me} />
-
-        <BudgetCard today={today} />
 
         <section className="card" aria-label="Apariencia">
           <div className="card-title">Apariencia</div>

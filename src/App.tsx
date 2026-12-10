@@ -133,7 +133,7 @@ export default function App() {
           {screen === 'inicio' && <Home nav={nav} />}
           {screen === 'gastos' && <Expenses nav={nav} />}
           {screen === 'saldos' && <Balances nav={nav} />}
-          {screen === 'ajustes' && <Settings today={today} />}
+          {screen === 'ajustes' && <Settings />}
 
           {data.sample && <p className="foot-note">Datos de ejemplo · puedes borrarlos en Ajustes</p>}
         </div>
