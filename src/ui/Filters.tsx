@@ -1,6 +1,7 @@
-import { dayKey, daysInMonth, monthName, parseDay, shiftMonth } from '../core';
-import type { Acc } from './accounts';
-import { Sheet } from './common';
+import { dayKey, daysInMonth, monthName, parseDay } from '../core';
+import type { Acc, Payer } from './accounts';
+import { useState } from 'react';
+import { Face, Sheet } from './common';
 import { Icon } from './Icon';
 
 export interface Range {
@@ -18,23 +19,6 @@ export function monthRange(day: string): Range {
 const OPEN_FROM = '0001-01-01';
 const OPEN_TO = '9999-12-31';
 export const ALL_TIME: Range = { from: OPEN_FROM, to: OPEN_TO };
-
-/** Atajos de fechas, calculados desde hoy. */
-function presets(today: string): { name: string; range: Range }[] {
-  const d = parseDay(today);
-  const monday = new Date(d);
-  monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  const week = new Date(d);
-  week.setDate(d.getDate() - 6);
-  const prev = shiftMonth(today.slice(0, 7), -1);
-  return [
-    { name: 'Desde siempre', range: ALL_TIME },
-    { name: 'Este mes', range: monthRange(today) },
-    { name: 'Esta semana', range: { from: dayKey(monday), to: today } },
-    { name: 'Últimos 7 días', range: { from: dayKey(week), to: today } },
-    { name: 'Mes anterior', range: monthRange(prev + '-01') },
-  ];
-}
 
 const fmtDay = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 
@@ -73,46 +57,119 @@ interface SheetProps {
   /** En Gastos y Saldos: el rango de fechas. */
   range?: Range;
   onRange?: (r: Range) => void;
+  /** Solo en Gastos: quién pagó. */
+  payers?: Payer[];
+  payer?: string;
+  onPayer?: (key: string) => void;
+  /** Cuántos movimientos coinciden con lo elegido (se muestra abajo). */
+  results?: number;
   today: string;
   onClose: () => void;
 }
 
-/** Panel de filtros: cuenta y, en Gastos y Saldos, fechas. */
-export function FilterSheet({ accs, acc, onAcc, range, onRange, today, onClose }: SheetProps) {
-  // Los filtros se aplican al tocarlos. Sin fechas (Inicio), elegir la cuenta ya cierra el panel.
-  const pickAcc = (id: string) => { onAcc(id); if (!range) onClose(); };
+type DateChoice = 'siempre' | 'mes' | 'semana' | 'elegir';
+
+/** Los tres atajos del selector de fechas; cualquier otro rango es "Elegir". */
+function dateChoices(today: string): Record<Exclude<DateChoice, 'elegir'>, Range> {
+  const d = parseDay(today);
+  const monday = new Date(d);
+  monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return { siempre: ALL_TIME, mes: monthRange(today), semana: { from: dayKey(monday), to: today } };
+}
+
+/**
+ * Panel de filtros: cuentas como tarjetas de color, fechas en un selector (con Desde y Hasta al elegir)
+ * y quién pagó como caras. Todo se aplica al tocarlo; abajo se ve cuántos movimientos coinciden.
+ */
+export function FilterSheet({ accs, acc, onAcc, range, onRange, payers, payer = 'all', onPayer, results, today, onClose }: SheetProps) {
+  const choices = dateChoices(today);
+  const current: DateChoice = !range ? 'siempre'
+    : (Object.keys(choices) as Exclude<DateChoice, 'elegir'>[]).find((k) => choices[k].from === range.from && choices[k].to === range.to) ?? 'elegir';
+  const [custom, setCustom] = useState(current === 'elegir');
+  const shown: DateChoice = custom ? 'elegir' : current;
+  const onlyAccount = !range && !payers;
+  const pickAcc = (id: string) => { onAcc(id); if (onlyAccount) onClose(); };
+  const active = acc !== 'all' || (range && !isDefaultRange(range)) || (payers && payer !== 'all');
+  const clear = () => { onAcc('all'); onRange?.(ALL_TIME); onPayer?.('all'); setCustom(false); };
+  const pickDate = (c: DateChoice) => {
+    if (!onRange) return;
+    if (c === 'elegir') {
+      setCustom(true);
+      // Desde siempre no tiene fechas que mostrar: se parte con este mes para tener algo que ajustar.
+      if (range && isDefaultRange(range)) onRange(choices.mes);
+      return;
+    }
+    setCustom(false);
+    onRange(choices[c]);
+  };
+  const tiles = [{ id: 'all', name: 'Todas', color: '#c9c7c0', tint: '#ffffff' }, ...accs.map((a) => ({ id: a.g.groupId, name: a.g.groupName, color: a.color, tint: a.tint }))];
+
   return (
-    <Sheet title={range ? 'Filtrar movimientos' : 'Filtrar por cuenta'} label="Filtros" onClose={onClose}>
+    <Sheet title={onlyAccount ? 'Filtrar por cuenta' : 'Filtrar movimientos'} label="Filtros" onClose={onClose}>
+      {active && !onlyAccount && (
+        <button className="btn link fs-clear" onClick={clear}>Quitar filtros</button>
+      )}
+
       {accs.length > 1 && (
-        <div className="field">Cuenta
-          <div className="chips" style={{ flexWrap: 'wrap' }}>
-            <button className="chip" aria-pressed={acc === 'all'} onClick={() => pickAcc('all')}>Todas</button>
-            {accs.map((a) => (
-              <button key={a.g.groupId} className="chip" aria-pressed={acc === a.g.groupId} onClick={() => pickAcc(a.g.groupId)}>
-                <span style={{ width: 10, height: 10, borderRadius: 5, background: acc === a.g.groupId ? '#fff' : a.color }} />{a.g.groupName}
+        <div className="fs-section">
+          <span className="fs-label">Cuenta</span>
+          <div className="acc-tiles">
+            {tiles.map((t) => {
+              const on = acc === t.id;
+              return (
+                <button key={t.id} type="button" className="acc-tile" aria-pressed={on} onClick={() => pickAcc(t.id)}
+                  style={{ borderColor: on ? (t.id === 'all' ? 'var(--primary)' : t.color) : undefined, background: on ? t.tint : undefined }}>
+                  <span className="filter-dot" style={{ background: t.color }} />
+                  <span className="acc-tile-name">{t.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {range && onRange && (
+        <div className="fs-section">
+          <span className="fs-label">Fechas</span>
+          <div className="seg small seg-4" role="group" aria-label="Fechas">
+            {([['siempre', 'Siempre'], ['mes', 'Mes'], ['semana', 'Semana'], ['elegir', 'Elegir']] as [DateChoice, string][]).map(([c, label]) => (
+              <button key={c} aria-pressed={shown === c} onClick={() => pickDate(c)}>{label}</button>
+            ))}
+          </div>
+          {shown === 'elegir' && (
+            <div className="fs-dates">
+              <label className="field" style={{ minWidth: 0, fontSize: 12 }}>Desde
+                <input className="input date-input" type="date" style={{ height: 44 }} value={range.from === OPEN_FROM ? '' : range.from} max={range.to === OPEN_TO ? undefined : range.to}
+                  onChange={(e) => e.target.value && onRange({ from: e.target.value, to: e.target.value > range.to ? e.target.value : range.to })} />
+              </label>
+              <label className="field" style={{ minWidth: 0, fontSize: 12 }}>Hasta
+                <input className="input date-input" type="date" style={{ height: 44 }} value={range.to === OPEN_TO ? '' : range.to} min={range.from === OPEN_FROM ? undefined : range.from}
+                  onChange={(e) => e.target.value && onRange({ from: e.target.value < range.from ? e.target.value : range.from, to: e.target.value })} />
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {payers && onPayer && payers.length > 1 && (
+        <div className="fs-section">
+          <span className="fs-label">Quién pagó</span>
+          <div className="face-picks">
+            <button type="button" className="face-pick" aria-pressed={payer === 'all'} onClick={() => onPayer('all')}>
+              <span className="face-all"><Icon name="person" size={20} stroke={2.2} /></span>Todos
+            </button>
+            {payers.map((p) => (
+              <button key={p.key} type="button" className="face-pick" aria-pressed={payer === p.key} onClick={() => onPayer(p.key)}
+                style={{ opacity: payer === 'all' || payer === p.key ? 1 : 0.5 }}>
+                <Face name={p.name} color={p.color} avatar={p.avatar} size="lg" />{p.name}
               </button>
             ))}
           </div>
         </div>
       )}
-      {range && onRange && (
-        <div className="field">Fechas
-          <div style={{ display: 'flex', gap: 8 }}>
-            <label className="field" style={{ flex: 1, fontSize: 12 }}>Desde
-              <input className="input" type="date" style={{ height: 42 }} value={range.from === OPEN_FROM ? '' : range.from} max={range.to === OPEN_TO ? undefined : range.to}
-                onChange={(e) => e.target.value && onRange({ from: e.target.value, to: e.target.value > range.to ? e.target.value : range.to })} />
-            </label>
-            <label className="field" style={{ flex: 1, fontSize: 12 }}>Hasta
-              <input className="input" type="date" style={{ height: 42 }} value={range.to === OPEN_TO ? '' : range.to} min={range.from === OPEN_FROM ? undefined : range.from}
-                onChange={(e) => e.target.value && onRange({ from: e.target.value < range.from ? e.target.value : range.from, to: e.target.value })} />
-            </label>
-          </div>
-          <div className="chips no-bar">
-            {presets(today).map((p) => (
-              <button key={p.name} className="chip" aria-pressed={range.from === p.range.from && range.to === p.range.to} onClick={() => onRange(p.range)}>{p.name}</button>
-            ))}
-          </div>
-        </div>
+
+      {results !== undefined && !onlyAccount && (
+        <div className="fs-result" role="status">{results ? `${results} ${results === 1 ? 'movimiento coincide' : 'movimientos coinciden'}` : 'Nada coincide con estos filtros'}</div>
       )}
     </Sheet>
   );

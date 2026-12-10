@@ -5,20 +5,16 @@ import { useStore } from '../../data/store';
 import { Avatar, CatTile, Face, Sheet } from '../common';
 import { CHARACTERS } from '../characters';
 import { Icon } from '../Icon';
-import { getDb } from '../../data/db/client';
-import { exportSql } from '../../data/db/exportSql';
-import { tableCounts } from '../../data/db/repo';
 import { InvitePanel } from '../Invite';
 import { BuscarEInvitar } from '../Invitaciones';
 import { useAccounts } from '../accounts';
-import { BudgetCard } from '../BudgetCard';
 import { ICON_CHOICES, PEOPLE_COLORS, SWATCHES, THEMES } from '../theme';
 
 /**
- * Ajustes en dos partes: lo general (tu perfil, presupuesto, apariencia, administración), que vale
+ * Ajustes en dos partes: lo general (tu perfil, apariencia, administración), que vale
  * para todas tus cuentas, y lo de una cuenta, que se elige con sus pestañas.
  */
-export function Settings({ today }: { today: string }) {
+export function Settings() {
   const { data, mode, notify, admin, theme, setTheme, groups } = useStore();
   const me = data.members.find((m) => m.id === data.meId);
   const remoto = mode === 'remote';
@@ -28,8 +24,6 @@ export function Settings({ today }: { today: string }) {
       <h2 className="settings-head">General<span>Vale para todas tus cuentas</span></h2>
       <div className="grid-2 cols">
         <ProfileCard me={me} />
-
-        <BudgetCard today={today} />
 
         <section className="card" aria-label="Apariencia">
           <div className="card-title">Apariencia</div>
@@ -554,6 +548,7 @@ function DatabaseCard() {
     let alive = true;
     // Espera un momento a que termine de guardarse el último cambio.
     const t = window.setTimeout(async () => {
+      const [{ getDb }, { tableCounts }] = await Promise.all([import('../../data/db/client'), import('../../data/db/repo')]);
       const c = await tableCounts(await getDb());
       if (alive) setCounts(c);
     }, 300);
@@ -561,6 +556,7 @@ function DatabaseCard() {
   }, [data]);
 
   const download = async () => {
+    const [{ getDb }, { exportSql }] = await Promise.all([import('../../data/db/client'), import('../../data/db/exportSql')]);
     const sql = await exportSql(await getDb());
     const url = URL.createObjectURL(new Blob([sql], { type: 'text/plain' }));
     const a = document.createElement('a');

@@ -1,4 +1,4 @@
-import type { AccountView } from '../core';
+import { personKey, type AccountView } from '../core';
 import type { AppData } from '../data/appData';
 import { useStore } from '../data/store';
 import { Icon } from './Icon';
@@ -55,4 +55,39 @@ export function AccTile({ acc, size = 42 }: { acc: Acc; size?: number }) {
       <Icon name="arriendo" />
     </span>
   );
+}
+
+export interface Payer { key: string; name: string; color: string; avatar?: string | null }
+
+/**
+ * Personas que pueden haber pagado algo en las cuentas dadas: la misma persona en varias cuentas es una
+ * sola (por su cuenta de Miru). Tú primero; el resto por nombre.
+ */
+export function payersOf(accs: Acc[]): Payer[] {
+  const out = new Map<string, Payer>();
+  let meKey = '';
+  for (const a of accs) {
+    const payers = new Set(a.g.expenses.map((e) => e.payerId));
+    for (const m of a.g.members) {
+      if (m.status !== 'active' && !payers.has(m.id)) continue;
+      const key = personKey(a.g.groupId, m);
+      if (m.id === a.g.meId) meKey = key;
+      if (!out.has(key)) out.set(key, { key, name: m.id === a.g.meId ? 'Tú' : m.name, color: m.color, avatar: m.avatar });
+    }
+  }
+  return [...out.values()].sort((x, y) => (x.key === meKey ? -1 : y.key === meKey ? 1 : x.name.localeCompare(y.name)));
+}
+
+/** ¿El gasto lo pagó esta persona? (`payer` es la clave de payersOf) */
+export function paidBy(a: Acc, memberId: string, payer: string): boolean {
+  const m = a.g.members.find((x) => x.id === memberId);
+  return !!m && personKey(a.g.groupId, m) === payer;
+}
+
+/** Cuántos movimientos (gastos y pagos) hay en esas cuentas, fechas y pagador; lo mismo que muestra Gastos. */
+export function countMovements(scope: Acc[], range: { from: string; to: string }, payer: string): number {
+  const inRange = (d: string) => d >= range.from && d <= range.to;
+  return scope.reduce((t, a) =>
+    t + a.g.expenses.filter((e) => inRange(e.date) && (payer === 'all' || paidBy(a, e.payerId, payer))).length
+      + a.g.payments.filter((p) => inRange(p.date) && (payer === 'all' || paidBy(a, p.fromId, payer))).length, 0);
 }

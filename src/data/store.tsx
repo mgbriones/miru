@@ -1,8 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clp } from '../core';
+import { Splash } from '../ui/Splash';
 import { initialData, type AppData } from './appData';
-import { getDb } from './db/client';
-import { loadData, saveChanges } from './db/repo';
+
+/** La base local (PGlite, varios MB) se carga solo en el modo local: con Supabase nunca se descarga. */
+const localDb = async () => {
+  const [{ getDb }, repo] = await Promise.all([import('./db/client'), import('./db/repo')]);
+  return { db: await getDb(), ...repo };
+};
 
 /**
  * Estado de la app en memoria, respaldado por la base local (PGlite).
@@ -14,6 +19,8 @@ export interface Toast {
   text: string;
   /** Qué volver atrás al tocar Deshacer, y en qué cuenta. */
   undo?: { groupId: string; patch: Partial<AppData> };
+  /** Deshacer a medida (por ejemplo, un pago anotado en varias cuentas a la vez). */
+  undoFn?: () => void;
 }
 
 /** Dónde se guardan los datos: la base local del navegador o Supabase. */
@@ -56,7 +63,7 @@ export interface Backend {
 
 const localBackend: Backend = {
   mode: 'local',
-  save: async (prev, next) => saveChanges(await getDb(), prev, next),
+  save: async (prev, next) => { const { db, saveChanges } = await localDb(); await saveChanges(db, prev, next); },
 };
 
 interface Store {
@@ -86,6 +93,8 @@ interface Store {
   updateGroup: (groupId: string, fn: (d: AppData) => AppData, toast?: string, undoable?: boolean) => void;
   toast: Toast | null;
   notify: (text: string) => void;
+  /** Aviso con Deshacer que corre `onUndo`. */
+  notifyUndo: (text: string, onUndo: () => void) => void;
   undo: () => void;
   dismissToast: () => void;
 }
@@ -101,7 +110,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const db = await getDb();
+        const { db, loadData, saveChanges } = await localDb();
         let data = await loadData(db);
         if (!data) {
           data = initialData();
@@ -116,7 +125,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
-  if (boot.state === 'loading') return <div className="boot">Cargando Miru…</div>;
+  if (boot.state === 'loading') return <Splash text="Abriendo tus cuentas…" />;
   if (boot.state === 'error') return <div className="boot" role="alert">No se pudo abrir la base de datos local: {boot.message}</div>;
   return <ReadyStore initial={[boot.data]} currentId={boot.data.groupId} backend={localBackend}>{children}</ReadyStore>;
 }
@@ -142,7 +151,7 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
   const show = useCallback((t: Omit<Toast, 'id'>) => {
     window.clearTimeout(timer.current);
     setToast({ ...t, id: Date.now() });
-    timer.current = window.setTimeout(() => setToast(null), t.undo ? 7000 : 3500);
+    timer.current = window.setTimeout(() => setToast(null), t.undo || t.undoFn ? 7000 : 3500);
   }, []);
 
   const replaceAll = useCallback((fresh: AppData[]) => {
@@ -243,9 +252,12 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
   const theme = themePref ?? data.theme;
 
   const undo = useCallback(() => {
-    if (!toast?.undo) return;
-    const { groupId, patch } = toast.undo;
-    setAll((list) => list.map((g) => (g.groupId === groupId ? { ...g, ...patch } : g)));
+    if (toast?.undoFn) {
+      toast.undoFn();
+    } else if (toast?.undo) {
+      const { groupId, patch } = toast.undo;
+      setAll((list) => list.map((g) => (g.groupId === groupId ? { ...g, ...patch } : g)));
+    } else return;
     window.clearTimeout(timer.current);
     setToast(null);
   }, [toast]);
@@ -267,6 +279,7 @@ export function ReadyStore({ initial, currentId: firstId, backend, children }: {
     updateGroup,
     toast,
     notify: (text) => show({ text }),
+    notifyUndo: (text, onUndo) => show({ text, undoFn: onUndo }),
     undo,
     dismissToast: () => setToast(null),
   }), [perfil, data, setCurrent, setBudget, theme, setTheme, all, update, updateGroup, toast, show, undo, backend]);

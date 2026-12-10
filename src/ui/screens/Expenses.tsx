@@ -3,7 +3,7 @@ import { clp, longDay, shareOf, type Expense, type Payment } from '../../core';
 import type { Nav } from '../../App';
 import type { AppData } from '../../data/appData';
 import { useStore } from '../../data/store';
-import { AccTag, inScope, namesFor, useAccounts, type Acc } from '../accounts';
+import { AccTag, inScope, namesFor, paidBy, payersOf, useAccounts, type Acc } from '../accounts';
 import { CatTile } from '../common';
 import { Icon } from '../Icon';
 import { rangeLabel } from '../Filters';
@@ -63,10 +63,12 @@ export function Expenses({ nav }: { nav: Nav }) {
   const { from, to } = nav.range;
   const q = query.trim().toLowerCase();
   const inRange = (d: string) => d >= from && d <= to;
+  const byPayer = nav.payer !== 'all';
+  const payerName = byPayer ? payersOf(scope).find((p) => p.key === nav.payer)?.name : undefined;
 
   const items: Item[] = scope.flatMap((a) => [
-    ...a.g.expenses.filter((e) => inRange(e.date) && (!q || e.description.toLowerCase().includes(q))).map((v) => ({ kind: 'e' as const, v, a })),
-    ...(q ? [] : a.g.payments.filter((p) => inRange(p.date)).map((v) => ({ kind: 'p' as const, v, a }))),
+    ...a.g.expenses.filter((e) => inRange(e.date) && (!q || e.description.toLowerCase().includes(q)) && (!byPayer || paidBy(a, e.payerId, nav.payer))).map((v) => ({ kind: 'e' as const, v, a })),
+    ...(q ? [] : a.g.payments.filter((p) => inRange(p.date) && (!byPayer || paidBy(a, p.fromId, nav.payer))).map((v) => ({ kind: 'p' as const, v, a }))),
   ]).sort((x, y) => (x.v.date < y.v.date ? 1 : x.v.date > y.v.date ? -1 : 0));
   const days: { day: string; items: Item[] }[] = [];
   for (const it of items) {
@@ -81,8 +83,12 @@ export function Expenses({ nav }: { nav: Nav }) {
   return (
     <>
       <div className="list-head">
-        <strong>{rangeLabel(nav.range)}</strong>
-        <span>{items.length} {items.length === 1 ? 'movimiento' : 'movimientos'}</span>
+        <strong>{rangeLabel(nav.range)}{payerName ? ` · ${payerName === 'Tú' ? 'pagaste tú' : 'pagó ' + payerName}` : ''}</strong>
+        <span>
+          {payerName
+            ? `${clp(items.reduce((t, it) => t + (it.kind === 'e' ? it.v.amount : 0), 0))} en ${items.filter((it) => it.kind === 'e').length} ${items.filter((it) => it.kind === 'e').length === 1 ? 'gasto' : 'gastos'}`
+            : `${items.length} ${items.length === 1 ? 'movimiento' : 'movimientos'}`}
+        </span>
       </div>
 
       <div style={{ position: 'relative' }}>
@@ -103,7 +109,7 @@ export function Expenses({ nav }: { nav: Nav }) {
       ))}
       {!days.length && (
         <div className="card empty">
-          {q ? 'Ningún gasto coincide con la búsqueda.' : 'No hay movimientos en estas fechas.'}
+          {q ? 'Ningún gasto coincide con la búsqueda.' : payerName ? `${payerName === 'Tú' ? 'No pagaste' : payerName + ' no pagó'} nada con estos filtros.` : 'No hay movimientos en estas fechas.'}
         </div>
       )}
     </>

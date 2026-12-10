@@ -12,10 +12,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <meta name="description" content="Miru: gastos compartidos claros, saldos al día y tu presupuesto personal." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
     <title>Miru</title>
+    <style>
+      /* Pantalla de carga: está en el HTML para verse antes de que llegue el código de la app. */
+      .splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #f3f2ee; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; color: #16171b; }
+      /* Monedas que caen y se apilan: una tira de 80 cuadros (44 px cada uno) que se recorre de a un cuadro. */
+      .splash .coins { width: 176px; height: 176px; overflow: hidden; margin-bottom: -18px; }
+      .splash .coins img { display: block; height: 176px; width: auto; max-width: none; image-rendering: pixelated; animation: splash-monedas 3.333s steps(80) infinite; }
+      .splash strong { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+      .splash span { font-size: 13px; font-weight: 600; color: #6a6d73; min-height: 18px; }
+      @keyframes splash-monedas { to { transform: translateX(-100%); } }
+      /* Sin animaciones (preferencia del sistema): la pila ya armada, quieta. */
+      @media (prefers-reduced-motion: reduce) { .splash .coins img { animation: none; transform: translateX(-75%); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="splash" role="status" aria-label="Cargando Miru">
+        <div class="coins"><img src="/carga-monedas.png" alt="" /></div>
+        <strong>Miru</strong>
+        <span></span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

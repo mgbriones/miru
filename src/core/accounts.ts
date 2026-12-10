@@ -76,3 +76,34 @@ export function consolidate(accounts: AccountView[]): PersonBalance[] {
   }
   return [...byKey.values()].sort((x, y) => Math.abs(y.total) - Math.abs(x.total) || x.name.localeCompare(y.name));
 }
+
+export interface SettlePayment { groupId: Id; memberId: Id; amount: number; /** true: la persona me paga a mí; false: yo le pago. */ toMe: boolean }
+
+/**
+ * Cómo anotar un pago con alguien que puede estar en varias cuentas. `amount` es la plata que de verdad
+ * se movió, en el sentido del saldo total (si me debe, lo que me pagó; si le debo, lo que le pagué).
+ * Las cuentas con saldo al revés se dejan a mano (se compensan), y lo que llega va a las cuentas en el
+ * sentido del total, de la mayor a la menor, sin pasarse de lo que se debe en cada una. Así la suma de los
+ * pagos anotados es exactamente `amount` y nunca se crea una deuda nueva.
+ */
+export function settlement(parts: PersonPart[], amount: number): SettlePayment[] {
+  const total = parts.reduce((t, p) => t + p.net, 0);
+  if (!total || amount <= 0) return [];
+  const sign = Math.sign(total);
+  const pay = Math.min(Math.round(amount), Math.abs(total));
+  const out: SettlePayment[] = [];
+  let pool = pay;
+  for (const p of parts) {
+    if (p.net && Math.sign(p.net) !== sign) {
+      out.push({ groupId: p.groupId, memberId: p.memberId, amount: Math.abs(p.net), toMe: p.net > 0 });
+      pool += Math.abs(p.net);
+    }
+  }
+  for (const p of [...parts].filter((x) => Math.sign(x.net) === sign).sort((x, y) => Math.abs(y.net) - Math.abs(x.net))) {
+    if (pool <= 0) break;
+    const v = Math.min(pool, Math.abs(p.net));
+    out.push({ groupId: p.groupId, memberId: p.memberId, amount: v, toMe: p.net > 0 });
+    pool -= v;
+  }
+  return out;
+}
