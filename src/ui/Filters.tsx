@@ -102,12 +102,12 @@ export function FilterSheet({ accs, acc, onAcc, range, onRange, payers, payer = 
       {range && onRange && (
         <div className="field">Fechas
           <div style={{ display: 'flex', gap: 8 }}>
-            <label className="field" style={{ flex: 1, fontSize: 12 }}>Desde
-              <input className="input" type="date" style={{ height: 42 }} value={range.from === OPEN_FROM ? '' : range.from} max={range.to === OPEN_TO ? undefined : range.to}
+            <label className="field" style={{ flex: 1, minWidth: 0, fontSize: 12 }}>Desde
+              <input className="input date-input" type="date" style={{ height: 42 }} value={range.from === OPEN_FROM ? '' : range.from} max={range.to === OPEN_TO ? undefined : range.to}
                 onChange={(e) => e.target.value && onRange({ from: e.target.value, to: e.target.value > range.to ? e.target.value : range.to })} />
             </label>
-            <label className="field" style={{ flex: 1, fontSize: 12 }}>Hasta
-              <input className="input" type="date" style={{ height: 42 }} value={range.to === OPEN_TO ? '' : range.to} min={range.from === OPEN_FROM ? undefined : range.from}
+            <label className="field" style={{ flex: 1, minWidth: 0, fontSize: 12 }}>Hasta
+              <input className="input date-input" type="date" style={{ height: 42 }} value={range.to === OPEN_TO ? '' : range.to} min={range.from === OPEN_FROM ? undefined : range.from}
                 onChange={(e) => e.target.value && onRange({ from: e.target.value < range.from ? e.target.value : range.from, to: e.target.value })} />
             </label>
           </div>
